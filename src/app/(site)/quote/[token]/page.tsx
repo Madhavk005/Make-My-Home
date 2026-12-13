@@ -8,7 +8,7 @@ import { getLocale } from "@/lib/locale";
 import { isQuoteToken, loadQuoteByToken, syncOpenPayment } from "@/lib/quote-payments";
 import { getSettingWhatsAppNumber } from "@/lib/settings";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { isPaymentCheckoutAvailable } from "@/lib/youpi";
+import { isPaymentCheckoutAvailable } from "@/lib/payments/provider";
 
 export const dynamic = "force-dynamic";
 
@@ -87,14 +87,41 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               })}
             </p>
           ) : null}
+          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-3 text-sm">
+            <div>
+              <dt className="text-ink-soft">{hi ? "अब तक जमा" : "Paid so far"}</dt>
+              <dd className="font-bold tabular-nums text-emerald-800">
+                {formatINR(quote.paidPaise / 100)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink-soft">{hi ? "बाकी राशि" : "Remaining"}</dt>
+              <dd className="font-bold tabular-nums text-ink">
+                {formatINR(quote.outstandingPaise / 100)}
+              </dd>
+            </div>
+          </dl>
         </section>
 
         <div className="mt-5">
           <QuotePayment
             token={token}
             amount={amount}
+            paidAmount={quote.paidPaise / 100}
+            outstandingAmount={quote.outstandingPaise / 100}
+            schedules={quote.schedules.map((schedule) => ({
+              id: schedule.id,
+              sequence: schedule.sequence,
+              label: schedule.label,
+              amount: schedule.amount,
+              amountPaise: schedule.amountPaise,
+              status: schedule.status,
+              dueDate: schedule.dueDate,
+              enabledAt: schedule.enabledAt,
+            }))}
             initialStatus={payment?.status ?? (quote.status === "converted" ? "paid" : null)}
             initialUtr={payment?.utr ?? null}
+            initialScheduleId={payment?.scheduleId ?? quote.nextSchedule?.id ?? null}
             checkoutAvailable={isPaymentCheckoutAvailable()}
             locale={locale}
             phoneHref={phoneHref}

@@ -103,7 +103,7 @@ control.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | Production | Public HTTPS origin for metadata, robots and sitemap URLs. |
+| `NEXT_PUBLIC_SITE_URL` | Production | Public HTTPS origin for metadata, robots, sitemap and the payment return URL. Production value: `https://makemyhome.shop`. |
 | `DATABASE_URL` | Yes | PostgreSQL connection for Better Auth and enquiries; use Supabase transaction pooler on Vercel. |
 | `DIRECT_URL` | Optional | Session/direct connection for Prisma CLI schema commands and as the migration runner fallback. |
 | `DATABASE_MIGRATION_URL` | Optional | Overrides `DIRECT_URL` for the custom SQL migration runner. |
@@ -122,6 +122,13 @@ control.
 | `SANITY_API_WRITE_TOKEN` | Import scripts only | Server-side Editor token for `import:products --commit` and `seed:demo --commit`. The running website and Studio do not need it. |
 | `SANITY_REVALIDATE_SECRET` | Webhook | Shared secret for `/api/revalidate`; required for instant publishing updates. |
 | `NEXT_PUBLIC_GA_ID` | Optional | Google Analytics measurement ID. |
+| `PAYMENTS_ENABLED` | Production | Set `false` to hide the online checkout on approved quotations. |
+| `PAYMENT_PROVIDER` | Optional | Leave as `youpi`; `mock` is for local tests only and is refused in production. |
+| `YOUPI_API_URL` | When payments on | Public HTTPS origin of the YOUPI merchant API. Local default is `http://localhost:6100`. |
+| `YOUPI_MERCHANT_ID` | When payments on | Merchant UUID from the YOUPI merchant admin. |
+| `YOUPI_MERCHANT_API_KEY` | When payments on | Server-only merchant API key. Never expose it to the browser. |
+| `YOUPI_WEBHOOK_SECRET` | When payments on | Signing secret for `/api/webhooks/youpi`, separate from the API key. |
+| `YOUPI_METHOD` | Optional | Keep `MANUAL_UPI` so an admin verifies each UPI payment against the bank account. |
 
 The WhatsApp number is **not** an environment variable. It comes from Sanity
 Studio → Site settings, so there is one source of truth for the website. See
@@ -137,7 +144,7 @@ Studio → Site settings, so there is one source of truth for the website. See
 
    ```bash
    npx sanity cors add http://localhost:3000 --credentials
-   npx sanity cors add https://your-domain.example --credentials
+   npx sanity cors add https://makemyhome.shop --credentials
    ```
 
    Replace the example production origin with the value of `NEXT_PUBLIC_SITE_URL`.
@@ -444,7 +451,7 @@ Sanity fetches are cached by tag (`products`, `categories`, `brands`,
 `site-settings`) with short time-based revalidation. For instant updates,
 create a Sanity webhook:
 
-- URL: `https://your-domain.example/api/revalidate`
+- URL: `https://makemyhome.shop/api/revalidate`
 - Method: `POST`
 - Secret: the same value as `SANITY_REVALIDATE_SECRET`, sent as the
   `x-revalidate-secret` header or `?secret=...` query parameter.

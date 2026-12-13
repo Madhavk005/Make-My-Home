@@ -87,7 +87,7 @@ if (paymentsEnabled) {
     }
   }
 
-  const youpiUrl = process.env.YOUPI_API_URL?.trim() || "http://localhost:7000";
+  const youpiUrl = process.env.YOUPI_API_URL?.trim() || "http://localhost:6100";
   try {
     const parsed = new URL(youpiUrl);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {

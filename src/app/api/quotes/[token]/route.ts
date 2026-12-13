@@ -5,7 +5,7 @@ import {
   loadQuoteByToken,
   syncOpenPayment,
 } from "@/lib/quote-payments";
-import { isPaymentCheckoutAvailable } from "@/lib/youpi";
+import { isPaymentCheckoutAvailable } from "@/lib/payments/provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,10 +47,26 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     quoteApprovedAt: quote.quoteApprovedAt,
     status: quote.status,
     checkoutAvailable: isPaymentCheckoutAvailable(),
+    paidAmount: quote.paidPaise / 100,
+    outstandingAmount: quote.outstandingPaise / 100,
+    nextScheduleId: quote.nextSchedule?.id ?? null,
+    schedules: quote.schedules.map((schedule) => ({
+      id: schedule.id,
+      sequence: schedule.sequence,
+      label: schedule.label,
+      amount: schedule.amount,
+      amountPaise: schedule.amountPaise,
+      status: schedule.status,
+      dueDate: schedule.dueDate,
+      enabledAt: schedule.enabledAt,
+    })),
     payment: payment
       ? {
           status: payment.status,
           amount: payment.amount,
+          amountPaise: payment.amountPaise,
+          scheduleId: payment.scheduleId,
+          scheduleLabel: payment.scheduleLabel,
           utr: payment.utr,
           confirmedAt: payment.confirmedAt,
         }

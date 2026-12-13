@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { AdminScheduleEditor } from "./admin-schedule-editor";
 import { StatusBadge } from "./admin/status-badge";
 
 type Item = {
@@ -268,6 +269,13 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {enquiry.quote_amount && Number(enquiry.quote_amount) > 0 ? (
+        <AdminScheduleEditor
+          enquiryId={enquiry.id}
+          quoteAmount={Number(enquiry.quote_amount)}
+        />
       ) : null}
 
       <div className="card">

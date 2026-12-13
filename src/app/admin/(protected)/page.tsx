@@ -11,7 +11,7 @@ export default async function AdminDashboard() {
                    (SELECT COUNT(*)::int FROM enquiries WHERE status IN ('new','contacted')) AS pending,
                    (SELECT COUNT(*)::int FROM enquiries WHERE status = 'quoted') AS replied,
                    (SELECT COUNT(*)::int FROM "user") AS users,
-                   (SELECT COUNT(*)::int FROM session WHERE expires_at > NOW()) AS active_users,
+                   (SELECT COUNT(*)::int FROM session WHERE "expiresAt" > NOW()) AS active_users,
                    (SELECT COUNT(*)::int FROM orders) AS orders,
                    (SELECT COUNT(*)::int FROM payments WHERE status = 'paid') AS paid_payments`)
     .then((result) => result.rows[0] ?? {})

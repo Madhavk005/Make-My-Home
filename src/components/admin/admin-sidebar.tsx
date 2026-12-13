@@ -9,11 +9,13 @@ import {
   IconBrowser,
   IconSettings,
   IconFolders,
+  IconCreditCard,
 } from "@tabler/icons-react";
 
 const navigation = [
   { label: "Dashboard", href: "/admin", icon: IconLayoutDashboard },
   { label: "Enquiries", href: "/admin/enquiries", icon: IconInbox },
+  { label: "Payments", href: "/admin/payments", icon: IconCreditCard },
   { label: "Categories", href: "/admin/categories", icon: IconFolders },
   { label: "Sanity Studio", href: "/studio", icon: IconBrowser, newTab: true },
   { label: "Settings", href: "/admin/settings", icon: IconSettings },
