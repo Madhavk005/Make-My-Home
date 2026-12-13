@@ -40,6 +40,11 @@ if (isProduction) {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Marks this app as maintained by the security upgrade path so `next dev`
+    // and `next build` stop interrupting on the advisory nudge.
+    agentUpgrade: "security",
+  },
   async headers() {
     return [
       {
