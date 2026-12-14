@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import { pool } from "./db";
 import {
   MAX_PAYMENT_SCHEDULES,
+  effectiveQuoteAmountPaise,
   paiseToRupees,
   rupeesToPaise,
   slugifyMilestone,
@@ -295,23 +296,32 @@ export async function replaceSchedules(input: ReplaceSchedulesInput): Promise<Pa
     await client.query("BEGIN");
 
     const enquiry = await client.query(
-      `SELECT id, quote_amount FROM enquiries WHERE id = $1 FOR UPDATE`,
+      `SELECT e.id, e.quote_amount,
+              (SELECT qv.total_paise
+                 FROM quotations q
+                 JOIN quotation_versions qv ON qv.id = q.current_version_id
+                WHERE q.enquiry_id = e.id
+                LIMIT 1) AS version_total_paise
+         FROM enquiries e
+        WHERE e.id = $1
+        FOR UPDATE OF e`,
       [input.enquiryId],
     );
     if (enquiry.rowCount === 0) {
       throw new ScheduleError("Quotation not found.", "NOT_FOUND", 404);
     }
 
-    const amount = Number(enquiry.rows[0].quote_amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
+      const quoteAmountPaise = effectiveQuoteAmountPaise(
+        enquiry.rows[0].version_total_paise,
+        enquiry.rows[0].quote_amount,
+      );
+      if (!Number.isSafeInteger(quoteAmountPaise) || quoteAmountPaise <= 0) {
       throw new ScheduleError(
         "Approve the quotation before adding milestones.",
         "NOT_QUOTED",
         409,
       );
     }
-
-    const quoteAmountPaise = Math.round(amount * 100);
 
     const open = await client.query(
       `SELECT 1

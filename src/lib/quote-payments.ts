@@ -4,8 +4,10 @@ import type { PoolClient } from "pg";
 import { pool } from "./db";
 import {
   gatewayOrderIdForAttempt,
+  effectiveQuoteAmountPaise,
   localStatusForEvent,
   localStatusForGatewayStatus,
+  matchesPaymentAttempt,
   paiseToRupees,
   rupeesToPaise,
   type LocalPaymentStatus,
@@ -20,7 +22,6 @@ import {
 } from "./payment-schedules";
 import {
   getPaymentProvider,
-  getProviderDefaultMethod,
   isPaymentCheckoutAvailable,
 } from "./payments/provider";
 import { issueInvoiceForPayment } from "./finance";
@@ -97,18 +98,11 @@ export async function loadQuoteByToken(token: string): Promise<QuoteRecord | nul
   const row = result.rows[0];
 
   const quotation = await getQuotationByEnquiryId(String(row.id)).catch(() => null);
-  const quoteAmount =
-    quotation?.currentVersion
-      ? quotation.currentVersion.totalPaise / 100
-      : row.quote_amount === null
-        ? null
-        : Number(row.quote_amount);
-  const quoteAmountPaise =
-    quotation?.currentVersion
-      ? quotation.currentVersion.totalPaise
-      : quoteAmount === null
-        ? 0
-        : Math.round(quoteAmount * 100);
+  const quoteAmountPaise = effectiveQuoteAmountPaise(
+    quotation?.currentVersion?.totalPaise ?? null,
+    row.quote_amount === null ? null : Number(row.quote_amount),
+  );
+  const quoteAmount = quoteAmountPaise > 0 ? quoteAmountPaise / 100 : null;
 
   const eligibility = isQuotationCheckoutEligible({
     hasStructuredQuotation: Boolean(quotation),
@@ -427,10 +421,7 @@ export async function startQuotePayment(input: {
     );
   }
 
-  const status = localStatusForGatewayStatus(
-    gateway.status,
-    gateway.method ?? provider.defaultMethod(),
-  );
+  const status = localStatusForGatewayStatus(gateway.status);
 
   const client = await pool.connect();
   try {
@@ -509,10 +500,34 @@ export async function syncOpenPayment(quote: QuoteRecord): Promise<QuotePaymentS
     .catch(() => null);
   if (!gateway) return payment;
 
-  const status = localStatusForGatewayStatus(
-    gateway.status,
-    gateway.method ?? getProviderDefaultMethod(),
+  const expected = await pool.query<{
+    provider_payment_id: string | null;
+    provider_order_id: string | null;
+    amount_paise: string | number;
+    currency: string;
+  }>(
+    `SELECT provider_payment_id, provider_order_id, amount_paise, currency
+       FROM payments
+      WHERE id = $1
+      LIMIT 1`,
+    [payment.id],
   );
+  const expectedRow = expected.rows[0];
+  if (
+    !expectedRow?.provider_payment_id ||
+    !expectedRow.provider_order_id ||
+    !matchesPaymentAttempt(gateway, {
+      paymentId: expectedRow.provider_payment_id,
+      orderId: expectedRow.provider_order_id,
+      amountPaise: Number(expectedRow.amount_paise),
+      currency: expectedRow.currency,
+    })
+  ) {
+    console.error("YOUPI status response did not match the stored payment attempt:", payment.id);
+    return payment;
+  }
+
+  const status = localStatusForGatewayStatus(gateway.status);
 
   // A webhook is authoritative once the UTR is recorded; never downgrade review.
   if (payment.status === "review" && (status === "pending" || status === "failed")) {
@@ -533,10 +548,6 @@ export async function syncOpenPayment(quote: QuoteRecord): Promise<QuotePaymentS
         WHERE id = $1`,
       [payment.id, status, gateway.status, gateway.settlementState ?? null, gateway.checkoutUrl ?? null],
     );
-
-    if (status === "paid") {
-      await finalizeSettlement(client, payment.id, "system:gateway-sync");
-    }
 
     await client.query("COMMIT");
   } catch (error) {
@@ -591,11 +602,11 @@ export async function applyYoupiWebhook(
       return { duplicate: true, applied: false, paymentId: payload.paymentId };
     }
 
-    const status = localStatusForEvent(payload.event, payload.method);
+    const status = localStatusForEvent(payload.event);
     const utr = payload.utr?.trim() || null;
 
     const existing = await client.query(
-      `SELECT p.id, p.order_id, p.status AS current_status, p.amount, p.amount_paise,
+            `SELECT p.id, p.order_id, p.provider, p.amount, p.amount_paise,
               p.currency, p.provider_order_id, o.gateway_order_id
          FROM payments p
          JOIN orders o ON o.id = p.order_id
@@ -617,32 +628,27 @@ export async function applyYoupiWebhook(
       payment.amount_paise === null
         ? Math.round(Number(payment.amount) * 100)
         : Number(payment.amount_paise);
-    if (Number.isFinite(payload.amountPaise) && payload.amountPaise !== expectedPaise) {
-      await client.query("COMMIT");
-      console.error(
-        "YOUPI webhook amount mismatch:",
-        payload.paymentId,
-        payload.amountPaise,
-        expectedPaise,
-      );
-      return { duplicate: false, applied: false, paymentId: payload.paymentId };
-    }
-
-    if (payload.currency && payload.currency !== "INR") {
-      await client.query("COMMIT");
-      console.error("YOUPI webhook currency mismatch:", payload.paymentId, payload.currency);
-      return { duplicate: false, applied: false, paymentId: payload.paymentId };
-    }
-
     const expectedOrder = payment.provider_order_id ?? payment.gateway_order_id;
-    if (expectedOrder && payload.orderId !== expectedOrder) {
+    if (
+      payment.provider !== "youpi" ||
+      !expectedOrder ||
+      !matchesPaymentAttempt(
+        {
+          paymentId: payload.paymentId,
+          orderId: payload.orderId,
+          amountPaise: payload.amountPaise,
+          currency: payload.currency,
+        },
+        {
+          paymentId: payload.paymentId,
+          orderId: expectedOrder,
+          amountPaise: expectedPaise,
+          currency: String(payment.currency),
+        },
+      )
+    ) {
       await client.query("COMMIT");
-      console.error(
-        "YOUPI webhook order mismatch:",
-        payload.paymentId,
-        payload.orderId,
-        expectedOrder,
-      );
+      console.error("YOUPI webhook did not match the stored payment attempt:", payload.paymentId);
       return { duplicate: false, applied: false, paymentId: payload.paymentId };
     }
 
@@ -666,12 +672,6 @@ export async function applyYoupiWebhook(
         JSON.stringify(payload),
       ],
     );
-
-    // Only run the settlement side effects on the transition into paid, so a
-    // later informational webhook does not duplicate audit entries.
-    if (updated.rowCount && status === "paid" && payment.current_status !== "paid") {
-      await finalizeSettlement(client, String(payment.id), "system:webhook");
-    }
 
     await client.query("COMMIT");
     return {
@@ -811,6 +811,12 @@ export type AdminPayment = QuotePaymentSummary & {
   reconciliationNotes: string | null;
   invoiceId: string | null;
   refundedPaise: number;
+  pendingRefund: {
+    id: string;
+    amountPaise: number;
+    reason: string;
+    requestedBy: string | null;
+  } | null;
 };
 
 export async function loadAdminPayments(filter: {
@@ -841,6 +847,15 @@ export async function loadAdminPayments(filter: {
             s.label AS schedule_label, s.sequence AS schedule_sequence,
             o.enquiry_id, e.reference, e.customer_name, e.customer_phone,
             (SELECT i.id FROM invoices i WHERE i.payment_id = p.id LIMIT 1) AS invoice_id,
+            (SELECT json_build_object(
+                      'id', r.id,
+                      'amountPaise', r.amount_paise,
+                      'reason', r.reason,
+                      'requestedBy', r.requested_by
+                    )
+               FROM payment_refunds r
+              WHERE r.payment_id = p.id AND r.status IN ('requested', 'approved')
+              ORDER BY r.created_at ASC LIMIT 1) AS pending_refund,
             COALESCE((SELECT SUM(r.amount_paise) FROM payment_refunds r WHERE r.payment_id = p.id AND r.status IN ('approved', 'processed')), 0)::bigint AS refunded_paise
        FROM payments p
        JOIN orders o ON o.id = p.order_id
@@ -870,6 +885,16 @@ export async function loadAdminPayments(filter: {
       : null,
     invoiceId: row.invoice_id ? String(row.invoice_id) : null,
     refundedPaise: Number(row.refunded_paise ?? 0),
+    pendingRefund: row.pending_refund
+      ? {
+          id: String(row.pending_refund.id),
+          amountPaise: Number(row.pending_refund.amountPaise),
+          reason: String(row.pending_refund.reason),
+          requestedBy: row.pending_refund.requestedBy
+            ? String(row.pending_refund.requestedBy)
+            : null,
+        }
+      : null,
   }));
 }
 

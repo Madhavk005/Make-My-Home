@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireAdminPermissionApi } from "@/lib/admin-auth";
-import { processPaymentRefund, RefundError } from "@/lib/finance";
+import {
+  processPaymentRefund,
+  RefundError,
+  rejectPaymentRefund,
+  requestPaymentRefund,
+} from "@/lib/finance";
 import { rupeesToPaise } from "@/lib/payment-core";
+import { isUuid } from "@/lib/quote-payments";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -25,15 +31,21 @@ export async function POST(
   }
 
   let body: {
-    amountRupees?: string | number;
-    amountPaise?: number;
-    reason?: string;
-    bankReference?: string;
-    gatewayRefundId?: string;
-    notes?: string;
+    action?: unknown;
+    refundId?: unknown;
+    amountRupees?: unknown;
+    amountPaise?: unknown;
+    reason?: unknown;
+    bankReference?: unknown;
+    gatewayRefundId?: unknown;
+    notes?: unknown;
   };
   try {
-    body = await request.json();
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Invalid JSON object." }, { status: 400 });
+    }
+    body = parsed as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON." }, { status: 400 });
   }
@@ -41,22 +53,67 @@ export async function POST(
   const { id } = await params;
 
   try {
-    const amountPaise =
-      typeof body.amountPaise === "number"
-        ? Math.round(body.amountPaise)
-        : rupeesToPaise(body.amountRupees ?? 0);
+    const actorEmail = auth.context.session.user.email;
+    if (body.action === "request") {
+      if (
+        (body.reason !== undefined && typeof body.reason !== "string") ||
+        (body.amountPaise !== undefined &&
+          (typeof body.amountPaise !== "number" || !Number.isSafeInteger(body.amountPaise))) ||
+        (body.amountRupees !== undefined &&
+          typeof body.amountRupees !== "string" && typeof body.amountRupees !== "number")
+      ) {
+        return NextResponse.json({ error: "Invalid refund amount or reason." }, { status: 400 });
+      }
+      const amountPaise =
+        typeof body.amountPaise === "number"
+          ? body.amountPaise
+          : rupeesToPaise((body.amountRupees as string | number | undefined) ?? 0);
+      const result = await requestPaymentRefund({
+        paymentId: id,
+        amountPaise,
+        reason: typeof body.reason === "string" ? body.reason : "",
+        actorEmail,
+      });
+      return NextResponse.json({ success: true, ...result, status: "requested" }, { status: 201 });
+    }
 
-    const result = await processPaymentRefund({
-      paymentId: id,
-      amountPaise,
-      reason: String(body.reason ?? ""),
-      bankReference: body.bankReference ?? null,
-      gatewayRefundId: body.gatewayRefundId ?? null,
-      notes: body.notes ?? null,
-      actorEmail: auth.context.session.user.email,
-    });
+    if (typeof body.refundId !== "string" || !isUuid(body.refundId)) {
+      return NextResponse.json({ error: "A valid refund request ID is required." }, { status: 400 });
+    }
 
-    return NextResponse.json({ success: true, ...result }, { status: 201 });
+    if (body.action === "process") {
+      if (
+        [body.bankReference, body.gatewayRefundId, body.notes].some(
+          (value) => value !== undefined && value !== null && typeof value !== "string",
+        )
+      ) {
+        return NextResponse.json({ error: "Refund evidence and notes must be text." }, { status: 400 });
+      }
+      const result = await processPaymentRefund({
+        paymentId: id,
+        refundId: body.refundId,
+        bankReference: typeof body.bankReference === "string" ? body.bankReference : null,
+        gatewayRefundId: typeof body.gatewayRefundId === "string" ? body.gatewayRefundId : null,
+        notes: typeof body.notes === "string" ? body.notes : null,
+        actorEmail,
+      });
+      return NextResponse.json({ success: true, ...result });
+    }
+
+    if (body.action === "reject") {
+      if (typeof body.reason !== "string") {
+        return NextResponse.json({ error: "A rejection reason is required." }, { status: 400 });
+      }
+      await rejectPaymentRefund({
+        paymentId: id,
+        refundId: body.refundId,
+        reason: body.reason,
+        actorEmail,
+      });
+      return NextResponse.json({ success: true, status: "rejected" });
+    }
+
+    return NextResponse.json({ error: "Action must be request, process, or reject." }, { status: 400 });
   } catch (error) {
     if (error instanceof RefundError) {
       return NextResponse.json({ error: error.message }, { status: error.httpStatus });

@@ -4,6 +4,8 @@ import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
 import {
   isReconciliationStatus,
+  validateRefundApproval,
+  validateRefundRejection,
   validateRefundRequest,
   type ReconciliationStatus,
 } from "@/lib/finance-core";
@@ -187,23 +189,13 @@ export class RefundError extends Error {
   }
 }
 
-export async function processPaymentRefund(input: {
+export async function requestPaymentRefund(input: {
   paymentId: string;
   amountPaise: number;
   reason: string;
-  bankReference?: string | null;
-  gatewayRefundId?: string | null;
-  notes?: string | null;
   actorEmail: string;
-}): Promise<{ refundId: string; fullyRefunded: boolean }> {
+}): Promise<{ refundId: string }> {
   const client = await pool.connect();
-  let notify: {
-    userId: string | null;
-    customerId: string | null;
-    email: string | null;
-    reference: string;
-  } | null = null;
-
   try {
     await client.query("BEGIN");
 
@@ -212,17 +204,9 @@ export async function processPaymentRefund(input: {
       order_id: string;
       status: string;
       amount_paise: string | number;
-      enquiry_id: string;
-      user_id: string | null;
-      customer_id: string | null;
-      customer_email: string | null;
-      reference: string;
     }>(
-      `SELECT p.id, p.order_id, p.status, p.amount_paise,
-              o.enquiry_id, e.user_id, e.customer_id, e.customer_email, e.reference
+      `SELECT p.id, p.order_id, p.status, p.amount_paise
          FROM payments p
-         JOIN orders o ON o.id = p.order_id
-         JOIN enquiries e ON e.id = o.enquiry_id
         WHERE p.id = $1
         FOR UPDATE`,
       [input.paymentId],
@@ -234,11 +218,21 @@ export async function processPaymentRefund(input: {
 
     const payment = pRes.rows[0];
 
+    const pending = await client.query(
+      `SELECT 1 FROM payment_refunds
+        WHERE payment_id = $1 AND status IN ('requested', 'approved')
+        LIMIT 1`,
+      [payment.id],
+    );
+    if (pending.rowCount) {
+      throw new RefundError("A refund request is already awaiting review.", 409);
+    }
+
     const refundedRes = await client.query<{ total: string | number }>(
       `SELECT COALESCE(SUM(amount_paise), 0)::bigint AS total
          FROM payment_refunds
         WHERE payment_id = $1
-          AND status IN ('approved', 'processed')`,
+          AND status IN ('requested', 'approved', 'processed')`,
       [payment.id],
     );
     const alreadyRefundedPaise = Number(refundedRes.rows[0]?.total ?? 0);
@@ -258,23 +252,140 @@ export async function processPaymentRefund(input: {
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO payment_refunds (
          payment_id, order_id, amount_paise, reason, status,
-         gateway_refund_id, bank_reference, notes, requested_by, processed_by, processed_at
+         requested_by
        )
-       VALUES ($1, $2, $3, $4, 'processed', $5, $6, $7, $8, $8, NOW())
+       VALUES ($1, $2, $3, $4, 'requested', $5)
        RETURNING id`,
       [
         payment.id,
         payment.order_id,
         input.amountPaise,
         input.reason.trim(),
-        input.gatewayRefundId?.trim() || null,
+        input.actorEmail,
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, details)
+       VALUES ($1, 'request_refund', 'payment', $2, $3::jsonb)`,
+      [
+        input.actorEmail,
+        payment.id,
+        JSON.stringify({
+          refundId: inserted.rows[0].id,
+          amountPaise: input.amountPaise,
+          reason: input.reason.trim(),
+        }),
+      ],
+    );
+
+    await client.query("COMMIT");
+    return { refundId: inserted.rows[0].id };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function processPaymentRefund(input: {
+  paymentId: string;
+  refundId: string;
+  bankReference?: string | null;
+  gatewayRefundId?: string | null;
+  notes?: string | null;
+  actorEmail: string;
+}): Promise<{ refundId: string; fullyRefunded: boolean }> {
+  const client = await pool.connect();
+  let notification: {
+    userId: string | null;
+    customerId: string | null;
+    email: string | null;
+    reference: string;
+    amountPaise: number;
+    reason: string;
+  } | null = null;
+  let fullyRefunded = false;
+
+  try {
+    await client.query("BEGIN");
+    const paymentResult = await client.query<{
+      id: string;
+      order_id: string;
+      status: string;
+      amount_paise: string | number;
+      user_id: string | null;
+      customer_id: string | null;
+      customer_email: string | null;
+      reference: string;
+    }>(
+      `SELECT p.id, p.order_id, p.status, p.amount_paise,
+              e.user_id, e.customer_id, e.customer_email, e.reference
+         FROM payments p
+         JOIN orders o ON o.id = p.order_id
+         JOIN enquiries e ON e.id = o.enquiry_id
+        WHERE p.id = $1
+        FOR UPDATE OF p`,
+      [input.paymentId],
+    );
+    if (!paymentResult.rowCount) throw new RefundError("Payment not found.", 404);
+    const payment = paymentResult.rows[0];
+
+    const refundResult = await client.query<{
+      id: string;
+      amount_paise: string | number;
+      reason: string;
+      requested_by: string | null;
+      status: string;
+    }>(
+      `SELECT id, amount_paise, reason, requested_by, status
+         FROM payment_refunds
+        WHERE id = $1 AND payment_id = $2
+        FOR UPDATE`,
+      [input.refundId, payment.id],
+    );
+    if (!refundResult.rowCount) throw new RefundError("Refund request not found.", 404);
+    const refund = refundResult.rows[0];
+    if (refund.status !== "requested" && refund.status !== "approved") {
+      throw new RefundError("This refund request is no longer awaiting processing.", 409);
+    }
+
+    const approval = validateRefundApproval({
+      requestedBy: refund.requested_by,
+      approverEmail: input.actorEmail,
+      bankReference: input.bankReference,
+      gatewayRefundId: input.gatewayRefundId,
+    });
+    if (!approval.ok) throw new RefundError(approval.error, 400);
+
+    await client.query(
+      `UPDATE payment_refunds
+          SET status = 'processed',
+              bank_reference = $2,
+              gateway_refund_id = $3,
+              notes = COALESCE($4, notes),
+              processed_by = $5,
+              processed_at = NOW(),
+              updated_at = NOW()
+        WHERE id = $1`,
+      [
+        refund.id,
         input.bankReference?.trim() || null,
+        input.gatewayRefundId?.trim() || null,
         input.notes?.trim() || null,
         input.actorEmail,
       ],
     );
 
-    if (validation.fullyRefunded) {
+    const processedResult = await client.query<{ total: string | number }>(
+      `SELECT COALESCE(SUM(amount_paise), 0)::bigint AS total
+         FROM payment_refunds
+        WHERE payment_id = $1 AND status = 'processed'`,
+      [payment.id],
+    );
+    fullyRefunded = Number(processedResult.rows[0]?.total ?? 0) >= Number(payment.amount_paise);
+    if (fullyRefunded) {
       await client.query(
         `UPDATE payments SET status = 'refunded', updated_at = NOW() WHERE id = $1`,
         [payment.id],
@@ -296,39 +407,92 @@ export async function processPaymentRefund(input: {
         input.actorEmail,
         payment.id,
         JSON.stringify({
-          refundId: inserted.rows[0].id,
-          amountPaise: input.amountPaise,
-          reason: input.reason.trim(),
-          fullyRefunded: validation.fullyRefunded,
+          refundId: refund.id,
+          amountPaise: Number(refund.amount_paise),
+          requestedBy: refund.requested_by,
+          bankReference: input.bankReference?.trim() || null,
+          gatewayRefundId: input.gatewayRefundId?.trim() || null,
+          fullyRefunded,
         }),
       ],
     );
 
     await client.query("COMMIT");
-
-    notify = {
+    notification = {
       userId: payment.user_id,
       customerId: payment.customer_id,
       email: payment.customer_email,
       reference: payment.reference,
+      amountPaise: Number(refund.amount_paise),
+      reason: refund.reason,
     };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 
-    if (notify) {
-      await createNotification({
-        userId: notify.userId,
-        customerId: notify.customerId,
-        recipientEmail: notify.email,
-        eventType: "payment_refunded",
-        title: `Refund processed for ${notify.reference}`,
-        message: `A refund of ₹${paiseToRupees(input.amountPaise)} has been recorded (${input.reason.trim()}).`,
-        link: "/account",
-      });
+  if (notification) {
+    await createNotification({
+      userId: notification.userId,
+      customerId: notification.customerId,
+      recipientEmail: notification.email,
+      eventType: "payment_refunded",
+      title: `Refund processed for ${notification.reference}`,
+      message: `A refund of ₹${paiseToRupees(notification.amountPaise)} has been recorded (${notification.reason}).`,
+      link: "/account",
+    });
+  }
+
+  return { refundId: input.refundId, fullyRefunded };
+}
+
+export async function rejectPaymentRefund(input: {
+  paymentId: string;
+  refundId: string;
+  reason: string;
+  actorEmail: string;
+}): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const refundResult = await client.query<{
+      id: string;
+      requested_by: string | null;
+      status: string;
+    }>(
+      `SELECT id, requested_by, status
+         FROM payment_refunds
+        WHERE id = $1 AND payment_id = $2
+        FOR UPDATE`,
+      [input.refundId, input.paymentId],
+    );
+    if (!refundResult.rowCount) throw new RefundError("Refund request not found.", 404);
+    const refund = refundResult.rows[0];
+    if (refund.status !== "requested" && refund.status !== "approved") {
+      throw new RefundError("This refund request is no longer awaiting review.", 409);
     }
+    const rejection = validateRefundRejection({
+      requestedBy: refund.requested_by,
+      actorEmail: input.actorEmail,
+      reason: input.reason,
+    });
+    if (!rejection.ok) throw new RefundError(rejection.error, 400);
 
-    return {
-      refundId: inserted.rows[0].id,
-      fullyRefunded: validation.fullyRefunded,
-    };
+    await client.query(
+      `UPDATE payment_refunds
+          SET status = 'rejected', notes = $2, processed_by = $3,
+              processed_at = NOW(), updated_at = NOW()
+        WHERE id = $1`,
+      [refund.id, input.reason.trim(), input.actorEmail],
+    );
+    await client.query(
+      `INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, details)
+       VALUES ($1, 'reject_refund', 'payment', $2, $3::jsonb)`,
+      [input.actorEmail, input.paymentId, JSON.stringify({ refundId: refund.id, reason: input.reason.trim() })],
+    );
+    await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;

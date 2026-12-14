@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_PAYMENT_SCHEDULES,
+  effectiveQuoteAmountPaise,
   slugifyMilestone,
   sumPaise,
   validateScheduleSplit,
@@ -12,6 +13,12 @@ test("a full-payment schedule matches the quotation total", () => {
     { label: "Full quotation payment", amountPaise: 2_500_000 },
   ]);
   assert.equal(result.ok, true);
+});
+
+test("the current structured quotation total takes precedence over the legacy amount", () => {
+  assert.equal(effectiveQuoteAmountPaise(2_500_000, 10_000), 2_500_000);
+  assert.equal(effectiveQuoteAmountPaise(null, 10_000), 1_000_000);
+  assert.equal(effectiveQuoteAmountPaise(null, null), 0);
 });
 
 test("milestones must add up to the approved quotation exactly", () => {

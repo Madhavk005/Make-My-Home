@@ -4,6 +4,7 @@ import { dash } from "@better-auth/infra";
 import { pool } from "@/lib/db";
 import { getSiteOrigin } from "@/lib/site-origin";
 import { linkUserToCustomerAndEnquiries } from "@/lib/customer-linking";
+import { hasVerifiedEmail } from "@/lib/auth-core";
 
 const dashApiKey = process.env.BETTER_AUTH_API_KEY?.trim();
 
@@ -54,6 +55,8 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
+          if (!hasVerifiedEmail(user)) return;
+
           await linkUserToCustomerAndEnquiries({
             userId: user.id,
             email: user.email,

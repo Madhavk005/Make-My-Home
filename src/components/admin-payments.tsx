@@ -24,6 +24,12 @@ type Payment = {
   reconciliationNotes: string | null;
   invoiceId: string | null;
   refundedPaise: number;
+  pendingRefund: {
+    id: string;
+    amountPaise: number;
+    reason: string;
+    requestedBy: string | null;
+  } | null;
   createdAt: string;
   confirmedAt: string | null;
 };
@@ -61,6 +67,8 @@ export function AdminPayments() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refundBankRef, setRefundBankRef] = useState("");
+  const [refundMode, setRefundMode] = useState<"request" | "process" | "reject">("request");
+  const [notice, setNotice] = useState("");
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState("");
 
@@ -176,14 +184,35 @@ export function AdminPayments() {
       const response = await fetch(`/api/admin/payments/${refundTarget.id}/refund`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amountRupees: refundAmount,
-          reason: refundReason.trim(),
-          bankReference: refundBankRef.trim() || undefined,
-        }),
+        body: JSON.stringify(
+          refundMode === "request"
+            ? {
+                action: "request",
+                amountRupees: refundAmount,
+                reason: refundReason.trim(),
+              }
+            : refundMode === "process"
+              ? {
+                  action: "process",
+                  refundId: refundTarget.pendingRefund?.id,
+                  bankReference: refundBankRef.trim(),
+                }
+              : {
+                  action: "reject",
+                  refundId: refundTarget.pendingRefund?.id,
+                  reason: refundReason.trim(),
+                },
+        ),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error || "Could not process refund.");
+      setNotice(
+        refundMode === "request"
+          ? "Refund request submitted for review by another finance operator."
+          : refundMode === "process"
+            ? "Refund processed with recorded evidence."
+            : "Refund request rejected.",
+      );
       setRefundTarget(null);
       setRefundAmount("");
       setRefundReason("");
@@ -198,6 +227,7 @@ export function AdminPayments() {
 
   return (
     <div>
+      {notice ? <p role="status" className="text-success">{notice}</p> : null}
       <div className="row row-cards mb-3">
         <div className="col-sm-4">
           <div className="card card-sm">
@@ -392,7 +422,7 @@ export function AdminPayments() {
           <div className="card-body">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <h3 className="card-title mb-0">
-                Record Refund · {refundTarget.reference} (Paid: {formatINR(refundTarget.amount)})
+                {refundMode === "request" ? "Request Refund" : refundMode === "process" ? "Process Refund" : "Reject Refund"} · {refundTarget.reference}
               </h3>
               <button
                 type="button"
@@ -403,43 +433,48 @@ export function AdminPayments() {
               </button>
             </div>
             <div className="row g-3">
-              <div className="col-sm-4">
-                <label className="form-label">Refund Amount (₹)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  className="form-control"
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                />
-              </div>
-              <div className="col-sm-4">
-                <label className="form-label">Reason</label>
-                <input
-                  className="form-control"
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  placeholder="Scope reduction / cancellation"
-                />
-              </div>
-              <div className="col-sm-4">
-                <label className="form-label">Bank / Gateway Refund Ref</label>
-                <input
-                  className="form-control"
-                  value={refundBankRef}
-                  onChange={(e) => setRefundBankRef(e.target.value)}
-                  placeholder="UTR / Refund ID"
-                />
-              </div>
+              {refundMode === "request" ? (
+                <>
+                  <div className="col-sm-4">
+                    <label className="form-label">Refund Amount (₹)</label>
+                    <input type="number" step="0.01" min="1" className="form-control" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
+                  </div>
+                  <div className="col-sm-8">
+                    <label className="form-label">Reason</label>
+                    <input className="form-control" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Scope reduction / cancellation" />
+                  </div>
+                </>
+              ) : refundMode === "process" ? (
+                <>
+                  <div className="col-sm-4">
+                    <label className="form-label">Requested amount</label>
+                    <p className="form-control-plaintext">{formatINR((refundTarget.pendingRefund?.amountPaise ?? 0) / 100)}</p>
+                  </div>
+                  <div className="col-sm-4">
+                    <label className="form-label">Requested by</label>
+                    <p className="form-control-plaintext">{refundTarget.pendingRefund?.requestedBy ?? "Unknown"}</p>
+                  </div>
+                  <div className="col-sm-4">
+                    <label className="form-label">Bank / Gateway Refund Ref</label>
+                    <input className="form-control" value={refundBankRef} onChange={(e) => setRefundBankRef(e.target.value)} placeholder="Required UTR / refund ID" />
+                  </div>
+                  <p className="col-12 text-secondary mb-0">{refundTarget.pendingRefund?.reason}</p>
+                </>
+              ) : (
+                <div className="col-12">
+                  <label className="form-label">Rejection reason</label>
+                  <input className="form-control" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Explain why this request is rejected" />
+                  <p className="mt-2 mb-0 text-secondary">Requested by {refundTarget.pendingRefund?.requestedBy ?? "Unknown"}</p>
+                </div>
+              )}
             </div>
             <button
               type="button"
               onClick={submitRefund}
               disabled={deciding}
-              className="btn btn-danger mt-3"
+              className={`btn ${refundMode === "reject" ? "btn-secondary" : "btn-danger"} mt-3`}
             >
-              {deciding ? "Processing…" : "Process Refund"}
+              {deciding ? "Saving…" : refundMode === "request" ? "Submit Refund Request" : refundMode === "process" ? "Confirm Refund with Evidence" : "Reject Request"}
             </button>
           </div>
         </div>
@@ -521,7 +556,36 @@ export function AdminPayments() {
                             Review
                           </button>
                         ) : null}
-                        {payment.status === "paid" ? (
+                        {payment.pendingRefund ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() => {
+                                setRefundMode("process");
+                                setRefundTarget(payment);
+                                setRefundAmount((payment.pendingRefund!.amountPaise / 100).toFixed(2));
+                                setRefundReason(payment.pendingRefund!.reason);
+                                setRefundBankRef("");
+                              }}
+                            >
+                              Process refund request
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary"
+                              onClick={() => {
+                                setRefundMode("reject");
+                                setRefundTarget(payment);
+                                setRefundReason("");
+                                setRefundBankRef("");
+                              }}
+                            >
+                              Reject request
+                            </button>
+                          </>
+                        ) : null}
+                        {payment.status === "paid" && !payment.pendingRefund ? (
                           <>
                             <button
                               type="button"
@@ -546,6 +610,7 @@ export function AdminPayments() {
                               onClick={() => {
                                 const remaining =
                                   (payment.amountPaise - payment.refundedPaise) / 100;
+                                setRefundMode("request");
                                 setRefundTarget(payment);
                                 setRefundAmount(remaining.toFixed(2));
                                 setRefundReason("");

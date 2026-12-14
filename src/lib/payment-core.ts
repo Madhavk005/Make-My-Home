@@ -47,18 +47,13 @@ export function isYoupiEvent(value: unknown): value is YoupiEvent {
 /**
  * Maps a gateway outcome onto this app's payment state.
  *
- * A manual-UPI claim is never "paid" on a webhook: submitting a UTR raises
- * MANUAL_REVIEW and an admin must confirm the bank credit. Only a reconciled
- * statement match, or a completed cash/counter payment, marks the record paid.
+ * Provider events are observations, not local settlement authority. An
+ * administrator confirms the receiving-bank evidence before a payment is paid.
  */
-export function localStatusForEvent(event: YoupiEvent, method: string): LocalPaymentStatus {
+export function localStatusForEvent(event: YoupiEvent): LocalPaymentStatus {
   switch (event) {
     case "RECONCILED":
-      return "paid";
     case "SUCCESS":
-      return method === "COD" || method === "CASH_COUNTER" || method === "CARD_COUNTER"
-        ? "paid"
-        : "review";
     case "OBSERVED_SUCCESS":
     case "MANUAL_REVIEW":
       return "review";
@@ -74,15 +69,10 @@ export function localStatusForEvent(event: YoupiEvent, method: string): LocalPay
 /** Same mapping, for a session read back from the status endpoint. */
 export function localStatusForGatewayStatus(
   status: YoupiStatus,
-  method: string,
 ): LocalPaymentStatus {
   switch (status) {
     case "RECONCILED":
-      return "paid";
     case "SUCCESS":
-      return method === "COD" || method === "CASH_COUNTER" || method === "CARD_COUNTER"
-        ? "paid"
-        : "review";
     case "OBSERVED_SUCCESS":
     case "MANUAL_REVIEW":
       return "review";
@@ -93,6 +83,34 @@ export function localStatusForGatewayStatus(
     default:
       return "pending";
   }
+}
+
+/** Confirms a provider response describes the exact persisted payment attempt. */
+export function matchesPaymentAttempt(
+  response: {
+    paymentId: string;
+    orderId: string;
+    amountPaise?: number | string;
+    currency: string;
+  },
+  expected: {
+    paymentId: string;
+    orderId: string;
+    amountPaise: number;
+    currency: string;
+  },
+): boolean {
+  const amountPaise = Number(response.amountPaise);
+  return (
+    expected.currency === "INR" &&
+    expected.amountPaise > 0 &&
+    Number.isSafeInteger(expected.amountPaise) &&
+    response.paymentId === expected.paymentId &&
+    response.orderId === expected.orderId &&
+    response.currency === expected.currency &&
+    Number.isSafeInteger(amountPaise) &&
+    amountPaise === expected.amountPaise
+  );
 }
 
 /**
@@ -278,6 +296,15 @@ export function paiseToRupees(paise: number): string {
     throw new Error("Paise must be a non-negative integer.");
   }
   return (paise / 100).toFixed(2);
+}
+
+export function effectiveQuoteAmountPaise(
+  versionTotalPaise: number | string | null,
+  legacyAmountRupees: number | string | null,
+): number {
+  if (versionTotalPaise !== null) return Number(versionTotalPaise);
+  if (legacyAmountRupees === null) return 0;
+  return Math.round(Number(legacyAmountRupees) * 100);
 }
 
 function safeEqualHex(leftHex: string, rightHex: string): boolean {

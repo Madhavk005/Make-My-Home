@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminSession, isMainAdminEmail } from "@/lib/admin-auth";
+import { isMainAdminEmail, requireAdminPermissionApi } from "@/lib/admin-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/quote-payments";
 import { ScheduleError, setScheduleEnabled } from "@/lib/payment-schedules";
@@ -15,10 +15,15 @@ export const dynamic = "force-dynamic";
  * money is a main-administrator action when MAIN_ADMIN_EMAIL is configured.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("payments:verify");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
 
-  const email = session.user.email ?? "";
+  const email = auth.context.session.user.email ?? "";
   const mainAdmin = process.env.MAIN_ADMIN_EMAIL?.trim().toLowerCase();
   if (mainAdmin && !isMainAdminEmail(email)) {
     return NextResponse.json(

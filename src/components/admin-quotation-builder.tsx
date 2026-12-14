@@ -28,6 +28,12 @@ function formatINR(paise: number): string {
   }).format(paise / 100);
 }
 
+function defaultValidityDate(): string {
+  const date = new Date();
+  date.setDate(date.getDate() + 15);
+  return date.toISOString().slice(0, 10);
+}
+
 export function AdminQuotationBuilder({
   enquiryId,
   quotation,
@@ -65,10 +71,8 @@ export function AdminQuotationBuilder({
       ? (quotation.currentVersion.additionalChargesPaise / 100).toFixed(2)
       : "0",
   );
-  const [validUntil, setValidUntil] = useState(
-    quotation?.validUntil ??
-      new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10),
-  );
+  const [validUntil, setValidUntil] = useState(quotation?.validUntil ?? "");
+  const [noExpiry, setNoExpiry] = useState(Boolean(quotation && !quotation.validUntil));
   const [customerMessage, setCustomerMessage] = useState(
     quotation?.currentVersion?.customerMessage ?? defaultReply ?? "",
   );
@@ -149,7 +153,7 @@ export function AdminQuotationBuilder({
           })),
           discountRupees: discountRupees || 0,
           additionalChargesRupees: additionalRupees || 0,
-          validUntil: validUntil || null,
+          validUntil: noExpiry ? null : validUntil || defaultValidityDate(),
           customerMessage,
           paymentTerms,
           termsAndConditions,
@@ -332,8 +336,21 @@ export function AdminQuotationBuilder({
               type="date"
               className="form-control"
               value={validUntil}
+              disabled={noExpiry}
               onChange={(e) => setValidUntil(e.target.value)}
             />
+            <label className="form-check mt-2">
+              <input
+                type="checkbox"
+                className="form-check-input"
+                checked={noExpiry}
+                onChange={(e) => setNoExpiry(e.target.checked)}
+              />
+              <span className="form-check-label">No expiry</span>
+            </label>
+            {!validUntil && !noExpiry ? (
+              <p className="form-hint mb-0">Defaults to 15 days after issue.</p>
+            ) : null}
           </div>
         </div>
 

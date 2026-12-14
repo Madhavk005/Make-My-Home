@@ -5,6 +5,7 @@ import {
   isYoupiEvent,
   localStatusForEvent,
   localStatusForGatewayStatus,
+  matchesPaymentAttempt,
   paiseToRupees,
   rupeesToPaise,
   signWebhookBody,
@@ -34,26 +35,40 @@ test("paiseToRupees always renders two decimals", () => {
 });
 
 test("a manual-UPI webhook never marks a quotation paid", () => {
-  assert.equal(localStatusForEvent("MANUAL_REVIEW", "MANUAL_UPI"), "review");
-  assert.equal(localStatusForEvent("OBSERVED_SUCCESS", "UPI"), "review");
-  assert.equal(localStatusForEvent("SUCCESS", "UPI"), "review");
-  assert.equal(localStatusForEvent("SUCCESS", "COD"), "paid");
-  assert.equal(localStatusForEvent("SUCCESS", "CASH_COUNTER"), "paid");
-  assert.equal(localStatusForEvent("RECONCILED", "UPI"), "paid");
+  assert.equal(localStatusForEvent("MANUAL_REVIEW"), "review");
+  assert.equal(localStatusForEvent("OBSERVED_SUCCESS"), "review");
+  assert.equal(localStatusForEvent("SUCCESS"), "review");
+  assert.equal(localStatusForEvent("RECONCILED"), "review");
 });
 
 test("failed, expired and cancelled outcomes free the quotation for a retry", () => {
-  assert.equal(localStatusForEvent("FAILED", "MANUAL_UPI"), "failed");
-  assert.equal(localStatusForEvent("EXPIRED", "MANUAL_UPI"), "failed");
-  assert.equal(localStatusForEvent("CANCELLED", "MANUAL_UPI"), "failed");
+  assert.equal(localStatusForEvent("FAILED"), "failed");
+  assert.equal(localStatusForEvent("EXPIRED"), "failed");
+  assert.equal(localStatusForEvent("CANCELLED"), "failed");
 });
 
 test("live gateway statuses map onto the same local states", () => {
-  assert.equal(localStatusForGatewayStatus("INITIATED", "MANUAL_UPI"), "pending");
-  assert.equal(localStatusForGatewayStatus("ACTIVE", "MANUAL_UPI"), "pending");
-  assert.equal(localStatusForGatewayStatus("MANUAL_REVIEW", "MANUAL_UPI"), "review");
-  assert.equal(localStatusForGatewayStatus("RECONCILED", "MANUAL_UPI"), "paid");
-  assert.equal(localStatusForGatewayStatus("EXPIRED", "MANUAL_UPI"), "failed");
+  assert.equal(localStatusForGatewayStatus("INITIATED"), "pending");
+  assert.equal(localStatusForGatewayStatus("ACTIVE"), "pending");
+  assert.equal(localStatusForGatewayStatus("MANUAL_REVIEW"), "review");
+  assert.equal(localStatusForGatewayStatus("RECONCILED"), "review");
+  assert.equal(localStatusForGatewayStatus("EXPIRED"), "failed");
+});
+
+test("provider responses must match the stored payment identity and amount", () => {
+  const expected = {
+    paymentId: "payment-1",
+    orderId: "order-1",
+    amountPaise: 12_500,
+    currency: "INR",
+  };
+  const response = { ...expected };
+
+  assert.equal(matchesPaymentAttempt(response, expected), true);
+  assert.equal(matchesPaymentAttempt({ ...response, orderId: "other-order" }, expected), false);
+  assert.equal(matchesPaymentAttempt({ ...response, amountPaise: 12_499 }, expected), false);
+  assert.equal(matchesPaymentAttempt({ ...response, currency: "USD" }, expected), false);
+  assert.equal(matchesPaymentAttempt({ ...response, amountPaise: "12.5" }, expected), false);
 });
 
 test("isYoupiEvent accepts only documented outcomes", () => {

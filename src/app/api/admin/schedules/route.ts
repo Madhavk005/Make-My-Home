@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminSession, isMainAdminEmail } from "@/lib/admin-auth";
+import { isMainAdminEmail, requireAdminPermissionApi } from "@/lib/admin-auth";
 import { pool } from "@/lib/db";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/quote-payments";
@@ -8,7 +8,11 @@ import {
   replaceSchedules,
   ScheduleError,
 } from "@/lib/payment-schedules";
-import { MAX_PAYMENT_SCHEDULES, type PaymentScheduleInput } from "@/lib/payment-core";
+import {
+  effectiveQuoteAmountPaise,
+  MAX_PAYMENT_SCHEDULES,
+  type PaymentScheduleInput,
+} from "@/lib/payment-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +25,13 @@ export const dynamic = "force-dynamic";
  */
 
 export async function GET(request: Request) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("payments:read");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
 
   const ip = getClientIp(request);
   if (!checkRateLimit(`admin:${ip}`, 60, 60_000)) {
@@ -35,17 +44,26 @@ export async function GET(request: Request) {
   }
 
   const enquiry = await pool.query(
-    `SELECT quote_amount FROM enquiries WHERE id = $1 LIMIT 1`,
+    `SELECT e.quote_amount,
+            (SELECT qv.total_paise
+               FROM quotations q
+               JOIN quotation_versions qv ON qv.id = q.current_version_id
+              WHERE q.enquiry_id = e.id
+              LIMIT 1) AS version_total_paise
+       FROM enquiries e
+      WHERE e.id = $1
+      LIMIT 1`,
     [enquiryId],
   );
   if (enquiry.rowCount === 0) {
     return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
   }
 
-  const quoteAmount = enquiry.rows[0].quote_amount === null
-    ? null
-    : Number(enquiry.rows[0].quote_amount);
-  const quoteAmountPaise = quoteAmount === null ? 0 : Math.round(quoteAmount * 100);
+  const quoteAmountPaise = effectiveQuoteAmountPaise(
+    enquiry.rows[0].version_total_paise,
+    enquiry.rows[0].quote_amount,
+  );
+  const quoteAmount = quoteAmountPaise > 0 ? quoteAmountPaise / 100 : null;
 
   const [schedules, active] = await Promise.all([
     loadSchedulesForEnquiry(enquiryId),
@@ -69,10 +87,15 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("payments:verify");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
 
-  const email = session.user.email ?? "";
+  const email = auth.context.session.user.email ?? "";
   const mainAdmin = process.env.MAIN_ADMIN_EMAIL?.trim().toLowerCase();
   if (mainAdmin && !isMainAdminEmail(email)) {
     return NextResponse.json(

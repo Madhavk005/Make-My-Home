@@ -434,13 +434,28 @@ export async function createOrReviseQuotation(input: {
       [input.enquiryId, totalRupees, replySummary],
     );
 
-    // Keep unstarted default schedule aligned with revised quotation total
+    // Closed attempts retain their amount and provider reference, but no longer
+    // point at a schedule that belongs to the superseded quotation version.
     await client.query(
-      `DELETE FROM payment_schedules
-        WHERE enquiry_id = $1
-          AND status = 'pending'
-          AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.schedule_id = payment_schedules.id)`,
+      `UPDATE payments
+          SET schedule_id = NULL, updated_at = NOW()
+        WHERE schedule_id IN (
+          SELECT id FROM payment_schedules WHERE enquiry_id = $1
+        )
+          AND status IN ('failed', 'refunded')`,
       [input.enquiryId],
+    );
+    await client.query(
+      `DELETE FROM payment_schedules WHERE enquiry_id = $1`,
+      [input.enquiryId],
+    );
+    await client.query(
+      `INSERT INTO payment_schedules (
+         enquiry_id, sequence, milestone_key, label, amount_paise,
+         enabled_at, enabled_by
+       )
+       VALUES ($1, 1, 'full', 'Full quotation payment', $2, NOW(), $3)`,
+      [input.enquiryId, calc.totalPaise, input.actorEmail],
     );
 
     await client.query(

@@ -42,6 +42,42 @@ export function validateRefundRequest(input: {
   };
 }
 
+export function validateRefundApproval(input: {
+  requestedBy: string | null;
+  approverEmail: string;
+  bankReference?: string | null;
+  gatewayRefundId?: string | null;
+}): { ok: true } | { ok: false; error: string } {
+  if (
+    !input.requestedBy ||
+    input.requestedBy.trim().toLowerCase() === input.approverEmail.trim().toLowerCase()
+  ) {
+    return { ok: false, error: "A different authorized operator must process this refund." };
+  }
+  const evidence = input.bankReference?.trim() || input.gatewayRefundId?.trim();
+  if (!evidence || evidence.length < 3 || evidence.length > 200) {
+    return { ok: false, error: "A bank or gateway refund reference is required as evidence." };
+  }
+  return { ok: true };
+}
+
+export function validateRefundRejection(input: {
+  requestedBy: string | null;
+  actorEmail: string;
+  reason: string;
+}): { ok: true } | { ok: false; error: string } {
+  if (
+    !input.requestedBy ||
+    input.requestedBy.trim().toLowerCase() === input.actorEmail.trim().toLowerCase()
+  ) {
+    return { ok: false, error: "A different authorized operator must review this request." };
+  }
+  if (input.reason.trim().length < 3 || input.reason.trim().length > 500) {
+    return { ok: false, error: "Please provide a rejection reason (3–500 characters)." };
+  }
+  return { ok: true };
+}
+
 export type ReconciliationStatus = "unreconciled" | "matched" | "discrepancy";
 
 export function isReconciliationStatus(value: unknown): value is ReconciliationStatus {
