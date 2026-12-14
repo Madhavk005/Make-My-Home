@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getProductBySlug } from "@/lib/catalogue";
+import { validateAttachments } from "@/lib/enquiry-core";
+import { createNotification } from "@/lib/notifications";
 
 export const runtime = "nodejs";
 
@@ -30,9 +33,14 @@ export async function POST(request: NextRequest) {
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > 100_000) {
+  if (contentLength > 14_000_000) {
     return NextResponse.json({ error: "Request body too large." }, { status: 413 });
   }
+
+  const session = await auth.api
+    .getSession({ headers: request.headers })
+    .catch(() => null);
+  const authenticatedUserId = session?.user?.id ?? null;
 
   const client = await pool.connect();
 
@@ -45,15 +53,41 @@ export async function POST(request: NextRequest) {
 
     const rawCustomer =
       body?.customer && typeof body.customer === "object" ? body.customer : null;
-    const items = body.items as EnquiryItemInput[];
+    const items = Array.isArray(body?.items) ? (body.items as EnquiryItemInput[]) : [];
 
-    // Accept both the canonical `customer` object and the legacy flat fields so
-    // older clients cannot silently fail validation.
-    const name = String(rawCustomer?.name ?? body?.customerName ?? "").trim();
-    const phone = String(rawCustomer?.phone ?? body?.customerMobile ?? "")
+    // Accept both the canonical `customer` object and flat fields so older and
+    // newer clients share one DB persistence endpoint.
+    const name = String(rawCustomer?.name ?? body?.customerName ?? session?.user?.name ?? "").trim();
+    const phone = String(rawCustomer?.phone ?? body?.customerMobile ?? body?.phone ?? "")
       .replace(/\D/g, "");
-    const location = String(rawCustomer?.location ?? body?.deliveryLocation ?? "").trim();
-    const email = String(rawCustomer?.email ?? body?.customerEmail ?? "").trim();
+    const location = String(rawCustomer?.location ?? body?.deliveryLocation ?? body?.location ?? "").trim();
+    const email = String(rawCustomer?.email ?? body?.customerEmail ?? body?.email ?? session?.user?.email ?? "").trim();
+
+    const enquiryTypeRaw = String(body?.enquiryType ?? "").trim().toLowerCase();
+    const serviceSlug = typeof body?.serviceSlug === "string" ? body.serviceSlug.trim().slice(0, 140) : null;
+    const serviceName = typeof body?.serviceName === "string" ? body.serviceName.trim().slice(0, 200) : null;
+    const categorySlug = typeof body?.categorySlug === "string" ? body.categorySlug.trim().slice(0, 140) : null;
+    const propertyType = typeof body?.propertyType === "string" ? body.propertyType.trim().slice(0, 60) : null;
+    const projectArea = typeof body?.projectArea === "string" ? body.projectArea.trim().slice(0, 80) : null;
+    const expectedBudget = typeof body?.expectedBudget === "string" ? body.expectedBudget.trim().slice(0, 80) : null;
+    const expectedTimeline = typeof body?.expectedTimeline === "string" ? body.expectedTimeline.trim().slice(0, 80) : null;
+    const customerNote = String(body?.customerNote ?? body?.projectDescription ?? "").trim().slice(0, 3000);
+
+    const isServiceOrProject =
+      enquiryTypeRaw === "service" ||
+      enquiryTypeRaw === "project" ||
+      Boolean(serviceSlug || serviceName || propertyType || projectArea);
+    const enquiryType = isServiceOrProject
+      ? enquiryTypeRaw === "project"
+        ? "project"
+        : "service"
+      : "material";
+    const source =
+      typeof body?.source === "string" && body.source.trim()
+        ? body.source.trim().slice(0, 30)
+        : isServiceOrProject
+          ? "web_project_form"
+          : "whatsapp_click";
 
     if (name.length < 2 || name.length > 120) {
       return NextResponse.json(
@@ -76,9 +110,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    if (!isServiceOrProject && (items.length === 0 || items.length > 50)) {
       return NextResponse.json(
         { error: "Please add between 1 and 50 products." },
+        { status: 400 },
+      );
+    }
+
+    if (isServiceOrProject && items.length === 0 && !customerNote && !serviceName) {
+      return NextResponse.json(
+        { error: "Please describe your project requirements or choose a service." },
         { status: 400 },
       );
     }
@@ -98,42 +139,73 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const attachmentCheck = validateAttachments(body?.attachments);
+    if (!attachmentCheck.ok) {
+      return NextResponse.json({ error: attachmentCheck.error }, { status: 400 });
+    }
+
     await client.query("BEGIN");
 
     const customerResult = await client.query(
-      `INSERT INTO customers (name, phone, location)
-       VALUES ($1, $2, $3)
+      `INSERT INTO customers (name, phone, email, location, user_id)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (phone)
        DO UPDATE SET
          name = EXCLUDED.name,
-         location = EXCLUDED.location,
+         email = COALESCE(EXCLUDED.email, customers.email),
+         location = COALESCE(EXCLUDED.location, customers.location),
+         user_id = COALESCE(customers.user_id, EXCLUDED.user_id),
          updated_at = NOW()
        RETURNING id`,
-      [name, phone, location || null],
+      [name, phone, email || null, location || null, authenticatedUserId],
     );
 
-    const customerId = customerResult.rows[0].id;
+    const customerId = customerResult.rows[0].id as string;
+
+    const initialStatus = isServiceOrProject ? "submitted" : "new";
 
     const enquiryResult = await client.query(
       `INSERT INTO enquiries (
         customer_id,
+        user_id,
         customer_name,
         customer_phone,
         customer_email,
         customer_location,
         customer_note,
-        language
+        language,
+        status,
+        source,
+        enquiry_type,
+        service_slug,
+        service_name,
+        category_slug,
+        property_type,
+        project_area,
+        expected_budget,
+        expected_timeline
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
       RETURNING id, reference`,
       [
         customerId,
+        authenticatedUserId,
         name,
         phone,
         email || null,
         location || null,
-        String(body.customerNote ?? "").slice(0, 2000) || null,
+        customerNote || null,
         body.language === "en" ? "en" : "hi",
+        initialStatus,
+        source,
+        enquiryType,
+        serviceSlug,
+        serviceName,
+        categorySlug,
+        propertyType,
+        projectArea,
+        expectedBudget,
+        expectedTimeline,
       ],
     );
 
@@ -212,7 +284,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    for (const attachment of attachmentCheck.attachments) {
+      await client.query(
+        `INSERT INTO enquiry_attachments (enquiry_id, file_name, mime_type, size_bytes, data_base64)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          enquiry.id,
+          attachment.fileName,
+          attachment.mimeType,
+          attachment.sizeBytes,
+          attachment.dataBase64,
+        ],
+      );
+    }
+
     await client.query("COMMIT");
+
+    await createNotification({
+      userId: authenticatedUserId,
+      customerId,
+      recipientEmail: email || null,
+      eventType: "enquiry_submitted",
+      title: `Enquiry ${enquiry.reference} submitted`,
+      message: `We received your ${serviceName || "project"} enquiry (${enquiry.reference}). Our team will review it and prepare a quotation.`,
+      link: "/account",
+      metadata: { enquiryId: enquiry.id, reference: enquiry.reference },
+    });
 
     return NextResponse.json(
       {
@@ -223,7 +320,7 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => undefined);
 
     console.error("Enquiry creation failed:", error);
 

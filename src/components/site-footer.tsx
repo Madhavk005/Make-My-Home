@@ -40,14 +40,13 @@ export async function SiteFooter() {
   });
 
   const serviceLinks = [
-    { label: hi ? "राज मिस्त्री बुलाएँ" : "Hire a Mason", href: "/#hire-professional" },
-    { label: hi ? "इलेक्ट्रिशियन बुलाएँ" : "Hire an Electrician", href: "/#hire-professional" },
-    { label: hi ? "प्लंबर बुलाएँ" : "Hire a Plumber", href: "/#hire-professional" },
-    { label: hi ? "पेंटर बुलाएँ" : "Hire a Painter", href: "/#hire-professional" },
-    { label: hi ? "कारपेंटर बुलाएँ" : "Hire a Carpenter", href: "/#hire-professional" },
-    { label: hi ? "टाइल फिटर बुलाएँ" : "Hire a Tile Fitter", href: "/#hire-professional" },
-    { label: hi ? "निर्माण मज़दूर बुलाएँ" : "Hire Construction Labour", href: "/#hire-professional" },
-    { label: hi ? "ठेकेदार बुलाएँ" : "Hire a Contractor", href: "/#hire-professional" },
+    { label: hi ? "सभी सेवाएँ देखें" : "All Services", href: "/services" },
+    { label: hi ? "घर निर्माण" : "Home Construction", href: "/services/complete-home-construction" },
+    { label: hi ? "पूर्ण नवीनीकरण" : "Home Renovation", href: "/services/full-home-structural-renovation" },
+    { label: hi ? "मॉड्यूलर किचन" : "Modular Kitchen", href: "/services/modular-kitchen-wardrobe-interiors" },
+    { label: hi ? "इंटीरियर डिज़ाइन" : "Interior Design", href: "/services/living-bedroom-interior-design" },
+    { label: hi ? "कैसे काम करता है" : "How It Works", href: "/how-it-works" },
+    { label: hi ? "सामान्य प्रश्न (FAQ)" : "FAQ", href: "/faq" },
   ];
 
   const supportLinks = [
@@ -56,15 +55,16 @@ export async function SiteFooter() {
     ...(whatsappHelpUrl
       ? [{ label: hi ? "WhatsApp करें" : "WhatsApp Us", href: whatsappHelpUrl }]
       : []),
-    { label: hi ? "प्रोडक्ट पूछताछ" : "Product Enquiry", href: "/enquiry" },
+    { label: hi ? "प्रोजेक्ट कोटेशन" : "Request Quotation", href: "/quote" },
+    { label: hi ? "सामान सूची" : "Enquiry List", href: "/enquiry" },
     { label: hi ? "संपर्क" : "Contact Us", href: "/contact" },
   ];
 
   const companyLinks = [
     { label: hi ? "हमारे बारे में" : "About Us", href: "/about" },
-    { label: hi ? "संपर्क" : "Contact Us", href: "/contact" },
-    { label: hi ? "सप्लायर / विक्रेता बनें" : "Supplier & Vendor enquiries", href: "/contact" },
-    { label: hi ? "सामान सूची" : "Enquiry List", href: "/enquiry" },
+    { label: hi ? "कैसे काम करता है" : "How It Works", href: "/how-it-works" },
+    { label: hi ? "सामान्य प्रश्न" : "Frequently Asked Questions", href: "/faq" },
+    { label: hi ? "मेरा खाता" : "Customer Dashboard", href: "/account" },
     { label: hi ? "नियम व शर्तें" : "Terms & Conditions", href: "/terms" },
     { label: hi ? "गोपनीयता नीति" : "Privacy Policy", href: "/privacy" },
   ];

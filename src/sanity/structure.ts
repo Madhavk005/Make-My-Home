@@ -344,6 +344,46 @@ export const structure: StructureResolver = async (S, context) => {
         ),
       S.divider(),
       S.listItem()
+        .title("Services")
+        .id("all-services")
+        .child(
+          S.documentTypeList("service")
+            .apiVersion(apiVersion)
+            .title("Services")
+            .defaultOrdering([
+              { field: "order", direction: "asc" },
+              { field: "name", direction: "asc" },
+            ]),
+        ),
+      S.listItem()
+        .title("Project showcases")
+        .id("project-showcases")
+        .child(
+          S.documentTypeList("projectShowcase")
+            .apiVersion(apiVersion)
+            .title("Project showcases")
+            .defaultOrdering([{ field: "order", direction: "asc" }]),
+        ),
+      S.listItem()
+        .title("Testimonials")
+        .id("testimonials")
+        .child(
+          S.documentTypeList("testimonial")
+            .apiVersion(apiVersion)
+            .title("Testimonials")
+            .defaultOrdering([{ field: "order", direction: "asc" }]),
+        ),
+      S.listItem()
+        .title("FAQs")
+        .id("faqs")
+        .child(
+          S.documentTypeList("faq")
+            .apiVersion(apiVersion)
+            .title("FAQs")
+            .defaultOrdering([{ field: "order", direction: "asc" }]),
+        ),
+      S.divider(),
+      S.listItem()
         .title("Catalogue health")
         .child(
           S.list()

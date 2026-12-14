@@ -24,6 +24,11 @@ import {
   getFeaturedProducts,
   getSiteSettings,
 } from "@/lib/catalogue";
+import {
+  getProjectShowcases,
+  getServices,
+  getTestimonials,
+} from "@/lib/services-catalogue";
 import { categoryHref } from "@/lib/categories";
 import { getLocale } from "@/lib/locale";
 import { translate } from "@/lib/i18n";
@@ -65,13 +70,17 @@ function isConstructionCategory(category: CategoryNode): boolean {
 }
 
 export default async function HomePage() {
-  const [settings, catalogue, featured, allBrands, locale] = await Promise.all([
-    getSiteSettings().catch(() => null),
-    getCatalogue(),
-    getFeaturedProducts().catch(() => []),
-    getBrandsWithCounts().catch(() => []),
-    getLocale(),
-  ]);
+  const [settings, catalogue, featured, allBrands, locale, services, showcases, testimonials] =
+    await Promise.all([
+      getSiteSettings().catch(() => null),
+      getCatalogue(),
+      getFeaturedProducts().catch(() => []),
+      getBrandsWithCounts().catch(() => []),
+      getLocale(),
+      getServices().catch(() => []),
+      getProjectShowcases().catch(() => []),
+      getTestimonials().catch(() => []),
+    ]);
 
   const hi = locale === "hi";
   const t = (key: string) => translate(locale, key as never);
@@ -435,6 +444,155 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* 10b. Construction & Interior Services */}
+      {services.length > 0 ? (
+        <section className="border-t border-line bg-surface py-10 sm:py-14">
+          <div className="container">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="type-eyebrow no-rule">
+                  {hi ? "निर्माण और इंटीरियर सेवाएँ" : "Construction & interior services"}
+                </p>
+                <h2 className="type-h2 mt-2 text-ink">
+                  {hi ? "टॉप होम सर्विसेज व पैकेज" : "Popular home services"}
+                </h2>
+              </div>
+              <Link
+                href="/services"
+                className="inline-flex min-h-8 items-center text-sm font-bold text-link hover:text-link-hover hover:underline"
+              >
+                {hi ? "सभी सेवाएँ देखें" : "Explore all services"} →
+              </Link>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {services.slice(0, 4).map((service) => (
+                <Link
+                  key={service._id}
+                  href={`/services/${encodeURIComponent(service.slug)}`}
+                  className="flex flex-col justify-between rounded-xl border border-line bg-canvas p-5 transition-colors hover:border-primary hover:bg-white"
+                >
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-primary-deep">
+                      {service.category?.name || "Service"}
+                    </p>
+                    <h3 className="mt-2 text-base font-bold text-ink">{service.name}</h3>
+                    <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-ink-soft">
+                      {service.shortDescription}
+                    </p>
+                  </div>
+                  <p className="mt-4 text-xs font-bold text-link">
+                    {service.pricingMode === "fixed"
+                      ? hi
+                        ? "निश्चित शुरुआती दर"
+                        : "Fixed starting rate"
+                      : hi
+                        ? "कोटेशन आधारित"
+                        : "Request quotation"}{" "}
+                    →
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* 10c. How the platform works */}
+      <section className="border-t border-line bg-canvas py-10 sm:py-14">
+        <div className="container">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="type-eyebrow no-rule">{hi ? "प्रक्रिया" : "How it works"}</p>
+              <h2 className="type-h2 mt-2 text-ink">
+                {hi ? "पूछताछ से पूरा घर बनने तक" : "From enquiry to completion in 4 steps"}
+              </h2>
+            </div>
+            <Link
+              href="/how-it-works"
+              className="inline-flex min-h-8 items-center text-sm font-bold text-link hover:text-link-hover hover:underline"
+            >
+              {hi ? "विस्तार से जानें" : "Full workflow"} →
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { step: "01", title: hi ? "पूछताछ भेजें" : "Submit Enquiry", desc: hi ? "प्रोजेक्ट विवरण और फ़ोटो अपलोड करें।" : "Share project scope, area, and floor plans." },
+              { step: "02", title: hi ? "कोटेशन पाएँ" : "Review Quotation", desc: hi ? "GST व आइटम-वार कोटेशन ऑनलाइन देखें।" : "Inspect itemized pricing, GST, and milestones." },
+              { step: "03", title: hi ? "स्वीकृत और भुगतान" : "Approve & Pay", desc: hi ? "स्वीकृत कोटेशन पर YOUPI से भुगतान करें।" : "Approve online and pay milestones via YOUPI." },
+              { step: "04", title: hi ? "प्रगति ट्रैक करें" : "Track Execution", desc: hi ? "डैशबोर्ड पर स्टेज व रसीद देखें।" : "Track project status and download receipts." },
+            ].map((item) => (
+              <div key={item.step} className="rounded-xl border border-line bg-white p-5 shadow-sm">
+                <p className="font-mono text-xs font-bold text-primary-deep">STEP {item.step}</p>
+                <h3 className="mt-2 text-base font-bold text-ink">{item.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 10d. Project showcases & testimonials */}
+      {(showcases.length > 0 || testimonials.length > 0) ? (
+        <section className="border-t border-line bg-surface py-10 sm:py-14">
+          <div className="container">
+            {showcases.length > 0 ? (
+              <div className="mb-10">
+                <p className="type-eyebrow no-rule">{hi ? "प्रोजेक्ट शोकेस" : "Project showcases"}</p>
+                <h2 className="type-h2 mt-2 text-ink">
+                  {hi ? "हमारे हाल के प्रोजेक्ट्स" : "Delivered projects across India"}
+                </h2>
+                <div className="mt-6 grid gap-4 md:grid-cols-3">
+                  {showcases.slice(0, 3).map((item) => (
+                    <article key={item._id} className="rounded-xl border border-line bg-canvas p-5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-primary-deep">
+                        {item.categoryLabel || "Project"}
+                        {item.location ? ` · ${item.location}` : ""}
+                      </p>
+                      <h3 className="mt-2 text-base font-bold text-ink">{item.title}</h3>
+                      {item.summary ? (
+                        <p className="mt-2 text-xs leading-relaxed text-ink-soft">{item.summary}</p>
+                      ) : null}
+                      {(item.area || item.duration) ? (
+                        <p className="mt-3 text-[11px] font-semibold text-ink">
+                          {[item.area, item.duration].filter(Boolean).join(" · ")}
+                        </p>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {testimonials.length > 0 ? (
+              <div>
+                <p className="type-eyebrow no-rule">{hi ? "ग्राहक अनुभव" : "Testimonials"}</p>
+                <h2 className="type-h2 mt-2 text-ink">
+                  {hi ? "ग्राहकों की राय" : "What homeowners say"}
+                </h2>
+                <div className="mt-6 grid gap-4 md:grid-cols-3">
+                  {testimonials.slice(0, 3).map((item) => (
+                    <blockquote
+                      key={item._id}
+                      className="rounded-xl border border-line bg-white p-5 shadow-sm"
+                    >
+                      <p className="text-sm leading-relaxed text-ink-soft">
+                        &ldquo;{item.quote}&rdquo;
+                      </p>
+                      <footer className="mt-4 border-t border-line pt-3">
+                        <p className="text-sm font-bold text-ink">{item.customerName}</p>
+                        <p className="text-xs text-ink-soft">
+                          {[item.projectType, item.city].filter(Boolean).join(" · ")}
+                        </p>
+                      </footer>
+                    </blockquote>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       {/* 11. Video loop */}
       <section className="py-10 sm:py-14">

@@ -18,6 +18,7 @@ This document is written against the repository as it actually is. Every file pa
 | Lint | passes, 4 pre-existing warnings in unrelated scripts |
 | Migrations 001–009 | apply cleanly in order on a fresh Postgres database (verified) |
 | End-to-end flow | verified against Postgres: split → open stage → pay → webhook → admin confirm → convert |
+| Live local gateway run | verified 13 Dec 2026 against `youpi-pg` (checkout → UTR → signed webhook → admin confirm → order `confirmed`) |
 | Production storefront | `https://makemyhome.shop` |
 | Live site | untouched; no deploy, no merge |
 
@@ -289,6 +290,9 @@ Documented services:
 ```dotenv
 CHECKOUT_PORTAL_PORT=7001
 BASE_CHECKOUT_URL=http://localhost:7001
+# The localhost runtime config hardcodes :7000 when generating checkout links.
+# This override is what actually makes new sessions point at :7001.
+CHECKOUT_PUBLIC_URL=http://localhost:7001
 YOUPI_ALLOWED_ORIGINS=http://localhost:3000
 YOUPI_ALLOWED_RETURN_ORIGINS=http://localhost:3000
 YOUPI_ALLOW_PRIVATE_WEBHOOKS=true
@@ -302,11 +306,41 @@ YOUPI_ALLOW_PRIVATE_WEBHOOKS=true
 
 The seeded merchant is `00000000-0000-0000-0000-000000000001` ("YOUPI Demo Store") with receiving account `merchant@upi`. Its `webhook_secret` is stored encrypted (`enc:v1:…`) and its API key is stored only as a scrypt hash, so neither can be read from SQLite.
 
-1. Open http://localhost:6001.
-2. Select the merchant.
-3. Set **Webhook URL** to `http://localhost:3000/api/webhooks/youpi`.
-4. Rotate the **Merchant API Key**; copy the `mk_live_…` value once (it is never shown again) into `YOUPI_MERCHANT_API_KEY`.
-5. Set/rotate the **Webhook Secret** and put the same value in `YOUPI_WEBHOOK_SECRET`.
+The Merchant Admin UI at http://localhost:6001 handles this, but its API routes need the admin bearer token, and the UI expects you to paste it into session storage. For scripted setup, use the token the gateway wrote to `youpi-pg/data/.secrets/admin_api_token`:
+
+```bash
+cd "$HOME/Desktop/Make My Home/youpi-pg"
+TOKEN=$(cat data/.secrets/admin_api_token)
+MID=00000000-0000-0000-0000-000000000001
+
+# 1. Point the merchant webhook at the storefront
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"merchantId\":\"$MID\",\"webhookUrl\":\"http://localhost:3000/api/webhooks/youpi\"}" \
+  http://localhost:6100/api/v1/admin/merchant-settings
+
+# 2. Rotate the merchant API key — the mk_live_… value is returned once
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"merchantId\":\"$MID\"}" \
+  http://localhost:6100/api/v1/admin/merchant-key/rotate
+
+# 3. Rotate the webhook secret — the whsec_… value is returned once
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"merchantId\":\"$MID\"}" \
+  http://localhost:6100/api/v1/admin/webhook-secret/rotate
+```
+
+Put the returned values into `.env.local` (local only; never commit them):
+
+```dotenv
+YOUPI_API_URL=http://localhost:6100
+YOUPI_MERCHANT_ID=00000000-0000-0000-0000-000000000001
+YOUPI_MERCHANT_API_KEY=mk_live_…
+YOUPI_WEBHOOK_SECRET=whsec_…
+PAYMENTS_ENABLED=true
+PAYMENT_PROVIDER=youpi
+```
+
+Restart `next dev` after changing `.env.local`. `npm run env:check` should then report no missing YOUPI values.
 
 The API rejects `POST /api/v1/payments` with `401 MISSING_MERCHANT_KEY` / `INVALID_MERCHANT_KEY` when the key does not match, so this step is mandatory.
 
@@ -383,6 +417,21 @@ select sequence, label, amount_paise, status from payment_schedules order by seq
 ```
 
 The quote page shows "Payment is being verified" and polls every 10 s. **It must not show "paid"** — manual UPI is never auto-settled.
+
+**API-only runs:** a session created by `POST /api/quotes/<token>/pay` stays `INITIATED` until the browser binds a device/customer, and `manual-utr` only accepts `ACTIVE` or `MANUAL_REVIEW`. In the browser this happens automatically. When driving the flow with `curl`, activate it first:
+
+```bash
+TOKEN=$(cat youpi-pg/data/.secrets/admin_api_token)
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{}' "http://localhost:6100/api/v1/checkout/<paymentId>/retry-new-payment"
+# → {"status":"ACTIVE", ...}
+
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"utr":"MW1234567890"}' "http://localhost:6100/api/v1/checkout/<paymentId>/manual-utr"
+# → {"status":"PENDING_VERIFICATION", ...}
+```
+
+The admin token also satisfies the checkout device guard, so no device key pair is needed.
 
 ### 6.4 Admin confirms
 

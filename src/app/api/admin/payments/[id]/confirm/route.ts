@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminSession, isMainAdminEmail } from "@/lib/admin-auth";
+import { isMainAdminEmail, requireAdminPermissionApi } from "@/lib/admin-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { confirmPayment, QuotePaymentError } from "@/lib/quote-payments";
 
@@ -12,17 +12,24 @@ export const dynamic = "force-dynamic";
  *
  * YOUPI never settles a manual-UPI claim, so this endpoint is the only place a
  * quotation becomes "paid". When MAIN_ADMIN_EMAIL is configured, only that
- * account may move money.
+ * account (or a DB-assigned super_admin / finance_manager) may confirm.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const email = session.user.email ?? "";
-  const mainAdmin = process.env.MAIN_ADMIN_EMAIL?.trim().toLowerCase();
-  if (mainAdmin && !isMainAdminEmail(email)) {
+  const auth = await requireAdminPermissionApi("payments:verify");
+  if (!auth.context) {
     return NextResponse.json(
-      { error: "Only the main administrator can confirm payments." },
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
+
+  const email = auth.context.session.user.email ?? "";
+  const mainAdmin = process.env.MAIN_ADMIN_EMAIL?.trim().toLowerCase();
+  const hasFinanceRole =
+    auth.context.isSuperAdmin || auth.context.roles.includes("finance_manager");
+  if (mainAdmin && !isMainAdminEmail(email) && !hasFinanceRole) {
+    return NextResponse.json(
+      { error: "Only the main administrator or finance manager can confirm payments." },
       { status: 403 },
     );
   }

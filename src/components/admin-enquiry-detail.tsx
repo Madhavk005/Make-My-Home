@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { AdminQuotationBuilder } from "./admin-quotation-builder";
 import { AdminScheduleEditor } from "./admin-schedule-editor";
 import { StatusBadge } from "./admin/status-badge";
+import type { QuotationRecord } from "@/lib/quotations";
 
 type Item = {
   productName: string;
@@ -15,20 +17,36 @@ type Item = {
   notes?: string | null;
 };
 
+type Attachment = {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+};
+
 type Enquiry = {
   id: string;
   reference: string;
   customer_name: string;
   customer_phone: string;
+  customer_email?: string | null;
   customer_location?: string | null;
   customer_note?: string | null;
   admin_notes?: string | null;
+  enquiry_type?: string | null;
+  service_name?: string | null;
+  property_type?: string | null;
+  project_area?: string | null;
+  expected_budget?: string | null;
+  expected_timeline?: string | null;
   status: string;
   created_at: string;
   quote_token?: string | null;
   quote_amount?: string | number | null;
   quote_reply?: string | null;
   items: Item[];
+  attachments?: Attachment[];
+  quotation?: QuotationRecord | null;
 };
 
 type Payment = {
@@ -41,7 +59,20 @@ type Payment = {
   confirmedAt: string | null;
 };
 
-const STATUSES = ["new", "contacted", "quoted", "converted", "cancelled"];
+const STATUSES = [
+  "submitted",
+  "under_review",
+  "info_required",
+  "quotation_in_preparation",
+  "quotation_sent",
+  "quoted",
+  "converted",
+  "rejected",
+  "closed",
+  "new",
+  "contacted",
+  "cancelled",
+];
 
 const PAYMENT_LABEL: Record<Payment["status"], string> = {
   pending: "Checkout opened",
@@ -188,8 +219,17 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
           </div>
           <div className="mt-3">
             <p><strong>{enquiry.customer_name}</strong></p>
-            <p>{enquiry.customer_phone}</p>
+            <p>{enquiry.customer_phone}{enquiry.customer_email ? ` · ${enquiry.customer_email}` : ""}</p>
             {enquiry.customer_location ? <p>{enquiry.customer_location}</p> : null}
+            {(enquiry.service_name || enquiry.property_type || enquiry.project_area || enquiry.expected_budget || enquiry.expected_timeline) ? (
+              <div className="mt-3 pt-2 border-top small text-secondary">
+                {enquiry.service_name ? <p className="mb-1"><strong>Service:</strong> {enquiry.service_name}</p> : null}
+                {enquiry.property_type ? <p className="mb-1"><strong>Property Type:</strong> {enquiry.property_type}</p> : null}
+                {enquiry.project_area ? <p className="mb-1"><strong>Project Area:</strong> {enquiry.project_area}</p> : null}
+                {enquiry.expected_budget ? <p className="mb-1"><strong>Expected Budget:</strong> {enquiry.expected_budget}</p> : null}
+                {enquiry.expected_timeline ? <p className="mb-1"><strong>Timeline:</strong> {enquiry.expected_timeline}</p> : null}
+              </div>
+            ) : null}
             {enquiry.customer_note ? (
               <p className="mt-2"><strong>Customer note:</strong> {enquiry.customer_note}</p>
             ) : null}
@@ -197,20 +237,54 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      {enquiry.attachments && enquiry.attachments.length > 0 ? (
+        <div className="card mb-3">
+          <div className="card-body">
+            <h3 className="card-title">Customer Attachments</h3>
+            <ul className="list-unstyled mb-0">
+              {enquiry.attachments.map((att) => (
+                <li key={att.id} className="mb-1">
+                  <a
+                    href={`/api/enquiries/${enquiry.id}/attachments/${att.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {att.file_name} ({Math.max(1, Math.round(att.size_bytes / 1024))} KB)
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
       <div className="card mb-3">
         <div className="card-body">
           <h3 className="card-title">Items</h3>
-          <ul className="list-unstyled">
-            {enquiry.items.map((item, index) => (
-              <li key={index} className="mb-2">
-                {item.productName} — {item.quantity} {item.unit}
-                {item.sku ? ` (${item.sku})` : ""}
-                {item.brand ? ` · ${item.brand}` : ""}
-              </li>
-            ))}
-          </ul>
+          {enquiry.items.length === 0 ? (
+            <p className="text-secondary mb-0">Project/service enquiry (no catalogue material items).</p>
+          ) : (
+            <ul className="list-unstyled mb-0">
+              {enquiry.items.map((item, index) => (
+                <li key={index} className="mb-2">
+                  {item.productName} — {item.quantity} {item.unit}
+                  {item.sku ? ` (${item.sku})` : ""}
+                  {item.brand ? ` · ${item.brand}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
+
+      <AdminQuotationBuilder
+        enquiryId={enquiry.id}
+        quotation={enquiry.quotation ?? null}
+        defaultReply={enquiry.quote_reply}
+        onSaved={async () => {
+          applyData(await fetchEnquiry(id));
+        }}
+      />
 
       {payment ? (
         <div className="card mb-3">
@@ -331,6 +405,15 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
                 </p>
               ) : null}
             </>
+          ) : null}
+
+          {quoteLink ? (
+            <p className="mb-2 text-secondary">
+              Customer review & checkout link:{" "}
+              <a href={quoteLink} target="_blank" rel="noopener noreferrer">
+                {quoteLink}
+              </a>
+            </p>
           ) : null}
 
           <label htmlFor="enquiry-notes" className="form-label">Internal notes</label>

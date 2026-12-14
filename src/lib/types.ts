@@ -224,3 +224,54 @@ export type SearchSuggestion = {
     count: number;
   }>;
 };
+
+export type ServicePricingMode = "fixed" | "quotation";
+
+export type ServiceItem = {
+  _id: string;
+  name: string;
+  slug: string;
+  category?: CategoryRef | null;
+  subcategoryLabel?: string | null;
+  shortDescription: string;
+  description?: unknown[] | null;
+  images?: SanityImage[] | null;
+  features?: string[] | null;
+  estimatedDuration?: string | null;
+  pricingMode: ServicePricingMode;
+  basePrice?: number | null;
+  priceUnit?: string | null;
+  availability: "available" | "on_request" | "unavailable";
+  featured?: boolean | null;
+  order?: number | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  relatedServices?: ServiceItem[] | null;
+};
+
+export type FaqItem = {
+  _id: string;
+  question: string;
+  answer: string;
+  category?: string | null;
+};
+
+export type TestimonialItem = {
+  _id: string;
+  customerName: string;
+  city?: string | null;
+  projectType?: string | null;
+  quote: string;
+  rating?: number | null;
+};
+
+export type ProjectShowcaseItem = {
+  _id: string;
+  title: string;
+  location?: string | null;
+  categoryLabel?: string | null;
+  area?: string | null;
+  duration?: string | null;
+  summary?: string | null;
+  image?: SanityImage | null;
+};

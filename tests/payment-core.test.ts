@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  gatewayOrderIdForAttempt,
   isYoupiEvent,
   localStatusForEvent,
   localStatusForGatewayStatus,
@@ -120,4 +121,17 @@ test("non-hex or wrong-length signatures are rejected without throwing", () => {
     verifyWebhookSignature({ secret: "s", rawBody: body, signature: "sha256=abcd" }),
     false,
   );
+});
+
+test("gateway order ids stay stable for the first attempt and change on retry", () => {
+  const base = "MMH-Q-ENQ-1-S1-25000000";
+
+  // A double-click must resolve to the same gateway session.
+  assert.equal(gatewayOrderIdForAttempt(base, 1), base);
+
+  // A rejected claim leaves the gateway session closed, so a retry has to use a
+  // new idempotency key to open a new session.
+  assert.equal(gatewayOrderIdForAttempt(base, 2), `${base}-R2`);
+  assert.equal(gatewayOrderIdForAttempt(base, 3), `${base}-R3`);
+  assert.notEqual(gatewayOrderIdForAttempt(base, 2), gatewayOrderIdForAttempt(base, 1));
 });

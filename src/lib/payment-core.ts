@@ -127,6 +127,17 @@ export function slugifyMilestone(label: string, index: number): string {
   return slug ? `${slug}-${index + 1}` : `milestone-${index + 1}`;
 }
 
+/**
+ * YOUPI treats `orderId` as the idempotency key: posting it again returns the
+ * same session, even after the shop has rejected that claim. A retry of a
+ * closed attempt therefore needs a new id, while a retry during an open attempt
+ * must keep the old one so a double-click resumes instead of opening a second
+ * session.
+ */
+export function gatewayOrderIdForAttempt(base: string, attempt: number): string {
+  return attempt <= 1 ? base : `${base}-R${attempt}`;
+}
+
 export type ScheduleValidation =
   | { ok: true; schedules: PaymentScheduleInput[] }
   | { ok: false; error: string };

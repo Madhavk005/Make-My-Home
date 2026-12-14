@@ -1,0 +1,49 @@
+/**
+ * Pure finance validation helpers for refunds and reconciliation.
+ * Unit-testable without `server-only` or DB access.
+ */
+
+export function validateRefundRequest(input: {
+  paymentStatus: string;
+  paidPaise: number;
+  alreadyRefundedPaise: number;
+  requestedPaise: number;
+  reason: string;
+}): { ok: true; remainingRefundablePaise: number; fullyRefunded: boolean } | { ok: false; error: string } {
+  if (input.paymentStatus !== "paid" && input.paymentStatus !== "refunded") {
+    return { ok: false, error: "Only settled payments can be refunded." };
+  }
+
+  if (!Number.isInteger(input.requestedPaise) || input.requestedPaise <= 0) {
+    return { ok: false, error: "Refund amount must be a positive integer in paise." };
+  }
+
+  const remaining = Math.max(0, input.paidPaise - input.alreadyRefundedPaise);
+  if (remaining <= 0) {
+    return { ok: false, error: "This payment has already been fully refunded." };
+  }
+
+  if (input.requestedPaise > remaining) {
+    return {
+      ok: false,
+      error: "Refund amount cannot exceed the remaining refundable balance.",
+    };
+  }
+
+  const reason = input.reason.trim();
+  if (reason.length < 3 || reason.length > 500) {
+    return { ok: false, error: "Please provide a clear refund reason (3–500 characters)." };
+  }
+
+  return {
+    ok: true,
+    remainingRefundablePaise: remaining - input.requestedPaise,
+    fullyRefunded: input.requestedPaise === remaining,
+  };
+}
+
+export type ReconciliationStatus = "unreconciled" | "matched" | "discrepancy";
+
+export function isReconciliationStatus(value: unknown): value is ReconciliationStatus {
+  return value === "unreconciled" || value === "matched" || value === "discrepancy";
+}

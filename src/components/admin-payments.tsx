@@ -19,6 +19,11 @@ type Payment = {
   utr: string | null;
   scheduleLabel: string | null;
   scheduleSequence: number | null;
+  reconciliationStatus: string;
+  bankReference: string | null;
+  reconciliationNotes: string | null;
+  invoiceId: string | null;
+  refundedPaise: number;
   createdAt: string;
   confirmedAt: string | null;
 };
@@ -48,6 +53,14 @@ export function AdminPayments() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Payment | null>(null);
   const [rejectNote, setRejectNote] = useState("");
+  const [reconcileTarget, setReconcileTarget] = useState<Payment | null>(null);
+  const [reconcileStatus, setReconcileStatus] = useState<"unreconciled" | "matched" | "discrepancy">("matched");
+  const [bankRef, setBankRef] = useState("");
+  const [reconcileNotes, setReconcileNotes] = useState("");
+  const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [refundBankRef, setRefundBankRef] = useState("");
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState("");
 
@@ -123,6 +136,61 @@ export function AdminPayments() {
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not record the decision.");
+    } finally {
+      setDeciding(false);
+    }
+  }
+
+  async function saveReconciliation() {
+    if (!reconcileTarget) return;
+    setDeciding(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/payments/${reconcileTarget.id}/reconcile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reconciliationStatus: reconcileStatus,
+          bankReference: bankRef.trim() || undefined,
+          notes: reconcileNotes.trim() || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Could not update reconciliation.");
+      setReconcileTarget(null);
+      setBankRef("");
+      setReconcileNotes("");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update reconciliation.");
+    } finally {
+      setDeciding(false);
+    }
+  }
+
+  async function submitRefund() {
+    if (!refundTarget) return;
+    setDeciding(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/payments/${refundTarget.id}/refund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountRupees: refundAmount,
+          reason: refundReason.trim(),
+          bankReference: refundBankRef.trim() || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Could not process refund.");
+      setRefundTarget(null);
+      setRefundAmount("");
+      setRefundReason("");
+      setRefundBankRef("");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not process refund.");
     } finally {
       setDeciding(false);
     }
@@ -256,6 +324,127 @@ export function AdminPayments() {
         </div>
       ) : null}
 
+      {reconcileTarget ? (
+        <div className="card mb-3 border-info">
+          <div className="card-body">
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h3 className="card-title mb-0">
+                Reconcile Payment · {reconcileTarget.reference} ({formatINR(reconcileTarget.amount)})
+              </h3>
+              <button
+                type="button"
+                className="btn btn-ghost-secondary"
+                onClick={() => setReconcileTarget(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="row g-3">
+              <div className="col-sm-4">
+                <label className="form-label">Reconciliation Status</label>
+                <select
+                  className="form-select"
+                  value={reconcileStatus}
+                  onChange={(e) =>
+                    setReconcileStatus(
+                      e.target.value as "unreconciled" | "matched" | "discrepancy",
+                    )
+                  }
+                >
+                  <option value="matched">Matched with bank statement</option>
+                  <option value="discrepancy">Discrepancy flagged</option>
+                  <option value="unreconciled">Unreconciled</option>
+                </select>
+              </div>
+              <div className="col-sm-4">
+                <label className="form-label">Bank Statement Reference</label>
+                <input
+                  className="form-control"
+                  value={bankRef}
+                  onChange={(e) => setBankRef(e.target.value)}
+                  placeholder="NEFT / IMPS / Statement Ref"
+                />
+              </div>
+              <div className="col-sm-4">
+                <label className="form-label">Reconciliation Notes</label>
+                <input
+                  className="form-control"
+                  value={reconcileNotes}
+                  onChange={(e) => setReconcileNotes(e.target.value)}
+                  placeholder="Optional audit note"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={saveReconciliation}
+              disabled={deciding}
+              className="btn btn-primary mt-3"
+            >
+              {deciding ? "Saving…" : "Save Reconciliation"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {refundTarget ? (
+        <div className="card mb-3 border-danger">
+          <div className="card-body">
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h3 className="card-title mb-0">
+                Record Refund · {refundTarget.reference} (Paid: {formatINR(refundTarget.amount)})
+              </h3>
+              <button
+                type="button"
+                className="btn btn-ghost-secondary"
+                onClick={() => setRefundTarget(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="row g-3">
+              <div className="col-sm-4">
+                <label className="form-label">Refund Amount (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  className="form-control"
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                />
+              </div>
+              <div className="col-sm-4">
+                <label className="form-label">Reason</label>
+                <input
+                  className="form-control"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="Scope reduction / cancellation"
+                />
+              </div>
+              <div className="col-sm-4">
+                <label className="form-label">Bank / Gateway Refund Ref</label>
+                <input
+                  className="form-control"
+                  value={refundBankRef}
+                  onChange={(e) => setRefundBankRef(e.target.value)}
+                  placeholder="UTR / Refund ID"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={submitRefund}
+              disabled={deciding}
+              className="btn btn-danger mt-3"
+            >
+              {deciding ? "Processing…" : "Process Refund"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {error ? <p role="alert" className="text-danger">{error}</p> : null}
 
       {loading ? (
@@ -276,6 +465,7 @@ export function AdminPayments() {
                   <th className="text-end">Amount</th>
                   <th>UPI reference</th>
                   <th>Status</th>
+                  <th>Reconciliation</th>
                   <th>Started</th>
                   <th />
                 </tr>
@@ -295,31 +485,93 @@ export function AdminPayments() {
                         <span className="text-secondary"> · #{payment.scheduleSequence}</span>
                       ) : null}
                     </td>
-                    <td className="text-end tabular-nums">{formatINR(payment.amount)}</td>
+                    <td className="text-end tabular-nums">
+                      {formatINR(payment.amount)}
+                      {payment.refundedPaise > 0 ? (
+                        <div className="text-danger small">
+                          Refunded: {formatINR(payment.refundedPaise / 100)}
+                        </div>
+                      ) : null}
+                    </td>
                     <td className="font-monospace">{payment.utr || "—"}</td>
                     <td><StatusBadge status={payment.status} /></td>
+                    <td>
+                      <span className="badge bg-secondary-lt">
+                        {payment.reconciliationStatus}
+                      </span>
+                      {payment.bankReference ? (
+                        <div className="small text-secondary font-monospace">
+                          {payment.bankReference}
+                        </div>
+                      ) : null}
+                    </td>
                     <td>{new Date(payment.createdAt).toLocaleDateString()}</td>
                     <td>
-                      {payment.status === "review" || payment.status === "pending" ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          onClick={() => {
-                            setSelected(payment);
-                            setRejectNote("");
-                            setError("");
-                          }}
-                        >
-                          Review
-                        </button>
-                      ) : (
+                      <div className="d-flex flex-wrap gap-1">
+                        {payment.status === "review" || payment.status === "pending" ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() => {
+                              setSelected(payment);
+                              setRejectNote("");
+                              setError("");
+                            }}
+                          >
+                            Review
+                          </button>
+                        ) : null}
+                        {payment.status === "paid" ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-info"
+                              onClick={() => {
+                                setReconcileTarget(payment);
+                                setReconcileStatus(
+                                  (payment.reconciliationStatus as
+                                    | "unreconciled"
+                                    | "matched"
+                                    | "discrepancy") || "matched",
+                                );
+                                setBankRef(payment.bankReference ?? "");
+                                setReconcileNotes(payment.reconciliationNotes ?? "");
+                              }}
+                            >
+                              Reconcile
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() => {
+                                const remaining =
+                                  (payment.amountPaise - payment.refundedPaise) / 100;
+                                setRefundTarget(payment);
+                                setRefundAmount(remaining.toFixed(2));
+                                setRefundReason("");
+                                setRefundBankRef("");
+                              }}
+                            >
+                              Refund
+                            </button>
+                          </>
+                        ) : null}
+                        {payment.invoiceId ? (
+                          <Link
+                            href={`/invoices/${payment.invoiceId}`}
+                            target="_blank"
+                            className="btn btn-sm btn-outline-secondary"
+                          >
+                            Receipt
+                          </Link>
+                        ) : null}
                         <Link
                           href={`/admin/enquiries/${payment.enquiryId}`}
                           className="btn btn-sm btn-secondary"
                         >
                           Open
                         </Link>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}

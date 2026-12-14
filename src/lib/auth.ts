@@ -3,8 +3,8 @@ import { nextCookies } from "better-auth/next-js";
 import { dash } from "@better-auth/infra";
 import { pool } from "@/lib/db";
 import { getSiteOrigin } from "@/lib/site-origin";
+import { linkUserToCustomerAndEnquiries } from "@/lib/customer-linking";
 
-const publicSignUpEnabled = true;
 const dashApiKey = process.env.BETTER_AUTH_API_KEY?.trim();
 
 const siteOrigin = getSiteOrigin();
@@ -46,9 +46,22 @@ export const auth = betterAuth({
   trustedOrigins,
   emailAndPassword: {
     enabled: true,
-    // Public sign-up is opt-in. The admin allowlist is the only way into the
-    // admin panel, so leaving open registration on by default is unsafe.
-    disableSignUp: !publicSignUpEnabled,
+    // Enforced dynamically at the auth route boundary via `isPublicSignUpEnabled()`
+    // so both ALLOW_PUBLIC_SIGNUP and admin platform_settings take effect live.
+    disableSignUp: false,
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          await linkUserToCustomerAndEnquiries({
+            userId: user.id,
+            email: user.email,
+            name: user.name,
+          });
+        },
+      },
+    },
   },
   plugins: [...(dashApiKey ? [dash({ apiKey: dashApiKey })] : []), nextCookies()],
 });

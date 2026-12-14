@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { getBrandsWithCounts, getCatalogue } from "@/lib/catalogue";
 import { categoryHref, flattenCategoryTree } from "@/lib/categories";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity";
+import { getServices } from "@/lib/services-catalogue";
 import { getSiteOrigin } from "@/lib/site-origin";
 
 type ProductSitemapEntry = {
@@ -18,17 +19,29 @@ function absoluteUrl(path: string): string {
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const services = await getServices().catch(() => []);
   const staticEntries: MetadataRoute.Sitemap = [
     { url: absoluteUrl("/"), changeFrequency: "weekly", priority: 1 },
+    { url: absoluteUrl("/services"), changeFrequency: "weekly", priority: 0.9 },
+    { url: absoluteUrl("/how-it-works"), changeFrequency: "monthly", priority: 0.7 },
+    { url: absoluteUrl("/faq"), changeFrequency: "monthly", priority: 0.6 },
     { url: absoluteUrl("/about"), changeFrequency: "monthly", priority: 0.6 },
     { url: absoluteUrl("/brands"), changeFrequency: "weekly", priority: 0.6 },
     { url: absoluteUrl("/calculator"), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl("/categories"), changeFrequency: "weekly", priority: 0.7 },
     { url: absoluteUrl("/contact"), changeFrequency: "monthly", priority: 0.6 },
+    { url: absoluteUrl("/privacy"), changeFrequency: "yearly", priority: 0.3 },
+    { url: absoluteUrl("/terms"), changeFrequency: "yearly", priority: 0.3 },
   ];
 
+  const serviceEntries: MetadataRoute.Sitemap = services.map((service) => ({
+    url: absoluteUrl(`/services/${encodeURIComponent(service.slug)}`),
+    changeFrequency: "weekly",
+    priority: 0.8,
+  }));
+
   // Do not put the labelled local demo catalogue into search engines.
-  if (!isSanityConfigured) return staticEntries;
+  if (!isSanityConfigured) return [...staticEntries, ...serviceEntries];
 
   const [catalogue, brands, products] = await Promise.all([
     getCatalogue(),
@@ -65,5 +78,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...(product.updatedAt ? { lastModified: new Date(product.updatedAt) } : {}),
     }));
 
-  return [...staticEntries, ...categoryEntries, ...brandEntries, ...productEntries];
+  return [
+    ...staticEntries,
+    ...serviceEntries,
+    ...categoryEntries,
+    ...brandEntries,
+    ...productEntries,
+  ];
 }

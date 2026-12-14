@@ -3,6 +3,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { pool } from "./db";
 import {
+  gatewayOrderIdForAttempt,
   localStatusForEvent,
   localStatusForGatewayStatus,
   paiseToRupees,
@@ -22,6 +23,11 @@ import {
   getProviderDefaultMethod,
   isPaymentCheckoutAvailable,
 } from "./payments/provider";
+import { issueInvoiceForPayment } from "./finance";
+import { createNotification } from "./notifications";
+import { ensureProjectForOrder } from "./projects";
+import { isQuotationCheckoutEligible } from "./quotation-core";
+import { getQuotationByEnquiryId, type QuotationRecord } from "./quotations";
 import type { YoupiWebhookPayload } from "./youpi";
 
 const UUID_PATTERN =
@@ -53,6 +59,8 @@ export type QuotePaymentSummary = {
 export type QuoteRecord = {
   id: string;
   reference: string;
+  userId: string | null;
+  customerId: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
@@ -61,6 +69,9 @@ export type QuoteRecord = {
   quoteAmountPaise: number;
   quoteReply: string | null;
   quoteApprovedAt: string | null;
+  quotation: QuotationRecord | null;
+  checkoutEligible: boolean;
+  checkoutBlockReason: string | null;
   payment: QuotePaymentSummary | null;
   schedules: PaymentSchedule[];
   paidPaise: number;
@@ -68,16 +79,16 @@ export type QuoteRecord = {
   nextSchedule: PaymentSchedule | null;
 };
 
-/** Loads an approved quotation (or a paid one) by its capability token. */
+/** Loads a sent/approved quotation (or a paid one) by its capability token. */
 export async function loadQuoteByToken(token: string): Promise<QuoteRecord | null> {
   if (!isQuoteToken(token)) return null;
 
   const result = await pool.query(
-    `SELECT id, reference, customer_name, customer_phone, customer_email,
+    `SELECT id, reference, user_id, customer_id, customer_name, customer_phone, customer_email,
             status, quote_amount, quote_reply, quote_approved_at
        FROM enquiries
       WHERE quote_token = $1
-        AND status IN ('quoted', 'converted')
+        AND status IN ('quotation_sent', 'quotation_in_preparation', 'quoted', 'converted')
       LIMIT 1`,
     [token],
   );
@@ -85,8 +96,30 @@ export async function loadQuoteByToken(token: string): Promise<QuoteRecord | nul
   if (result.rowCount === 0) return null;
   const row = result.rows[0];
 
-  const quoteAmount = row.quote_amount === null ? null : Number(row.quote_amount);
-  const quoteAmountPaise = quoteAmount === null ? 0 : Math.round(quoteAmount * 100);
+  const quotation = await getQuotationByEnquiryId(String(row.id)).catch(() => null);
+  const quoteAmount =
+    quotation?.currentVersion
+      ? quotation.currentVersion.totalPaise / 100
+      : row.quote_amount === null
+        ? null
+        : Number(row.quote_amount);
+  const quoteAmountPaise =
+    quotation?.currentVersion
+      ? quotation.currentVersion.totalPaise
+      : quoteAmount === null
+        ? 0
+        : Math.round(quoteAmount * 100);
+
+  const eligibility = isQuotationCheckoutEligible({
+    hasStructuredQuotation: Boolean(quotation),
+    quotationStatus: quotation?.status ?? null,
+    customerDecision: quotation?.customerDecision ?? null,
+    validUntil: quotation?.validUntil ?? null,
+    legacyQuoteApprovedAt: row.quote_approved_at
+      ? new Date(row.quote_approved_at).toISOString()
+      : null,
+    legacyEnquiryStatus: row.status,
+  });
 
   // Existing quotations are backfilled with one full-payment schedule on first
   // read, so the old single-payment flow keeps working without a data fix.
@@ -99,6 +132,8 @@ export async function loadQuoteByToken(token: string): Promise<QuoteRecord | nul
   return {
     id: row.id,
     reference: row.reference,
+    userId: row.user_id ?? null,
+    customerId: row.customer_id ?? null,
     customerName: row.customer_name,
     customerPhone: row.customer_phone,
     customerEmail: row.customer_email ?? null,
@@ -109,6 +144,9 @@ export async function loadQuoteByToken(token: string): Promise<QuoteRecord | nul
     quoteApprovedAt: row.quote_approved_at
       ? new Date(row.quote_approved_at).toISOString()
       : null,
+    quotation,
+    checkoutEligible: eligibility.eligible,
+    checkoutBlockReason: eligibility.reason ?? null,
     payment: await loadLatestPayment(row.id),
     schedules: summary.schedules,
     paidPaise: summary.paidPaise,
@@ -198,11 +236,11 @@ async function ensureOrder(quote: QuoteRecord): Promise<string> {
     }
 
     const inserted = await client.query(
-      `INSERT INTO orders (enquiry_id, amount, status, gateway_order_id)
-       VALUES ($1, $2, 'pending', $3)
+      `INSERT INTO orders (enquiry_id, customer_id, amount, status, gateway_order_id)
+       VALUES ($1, $2, $3, 'pending', $4)
        ON CONFLICT DO NOTHING
        RETURNING id`,
-      [quote.id, amount, baseGatewayOrderId],
+      [quote.id, quote.customerId, amount, baseGatewayOrderId],
     );
 
     if (inserted.rowCount) {
@@ -238,6 +276,33 @@ export class QuotePaymentError extends Error {
 }
 
 /**
+ * Returns the gateway `orderId` for the attempt about to be created.
+ *
+ * The gateway keys idempotency on this id, so resuming an open attempt must keep
+ * its id. A closed (failed/rejected/expired) attempt is superseded with a new
+ * suffix so the gateway opens a fresh session instead of replaying the old one.
+ */
+async function resolveGatewayOrderId(
+  scheduleId: string,
+  baseGatewayOrderId: string,
+): Promise<string> {
+  const attempts = await pool.query<{ status: string; provider_order_id: string }>(
+    `SELECT status, provider_order_id
+       FROM payments
+      WHERE schedule_id = $1 AND provider_order_id IS NOT NULL
+      ORDER BY created_at DESC`,
+    [scheduleId],
+  );
+
+  const latest = attempts.rows[0];
+  if (latest && (latest.status === "pending" || latest.status === "review")) {
+    return latest.provider_order_id;
+  }
+
+  return gatewayOrderIdForAttempt(baseGatewayOrderId, attempts.rows.length + 1);
+}
+
+/**
  * Starts (or resumes) the online payment for one milestone of an approved
  * quotation.
  *
@@ -263,6 +328,14 @@ export async function startQuotePayment(input: {
       "Online payment is not available right now.",
       "PAYMENTS_UNAVAILABLE",
       503,
+    );
+  }
+
+  if (!quote.checkoutEligible) {
+    throw new QuotePaymentError(
+      quote.checkoutBlockReason || "This quotation must be approved before payment.",
+      "QUOTATION_NOT_ELIGIBLE",
+      409,
     );
   }
 
@@ -325,7 +398,8 @@ export async function startQuotePayment(input: {
 
   const amountPaise = schedule.amountPaise;
   const amount = paiseToRupees(amountPaise);
-  const gatewayOrderId = `MMH-Q-${quote.reference}-S${schedule.sequence}-${amountPaise}`;
+  const baseGatewayOrderId = `MMH-Q-${quote.reference}-S${schedule.sequence}-${amountPaise}`;
+  const gatewayOrderId = await resolveGatewayOrderId(schedule.id, baseGatewayOrderId);
 
   const provider = getPaymentProvider();
   const gateway = await provider.createPayment({
@@ -622,16 +696,38 @@ async function finalizeSettlement(
   paymentId: string,
   actorEmail: string,
 ): Promise<void> {
-  const found = await client.query(
-    `SELECT p.schedule_id, o.enquiry_id
+  const found = await client.query<{
+    order_id: string;
+    schedule_id: string | null;
+    enquiry_id: string;
+    amount_paise: string | number;
+    user_id: string | null;
+    customer_id: string | null;
+    customer_email: string | null;
+    reference: string;
+    quote_token: string | null;
+  }>(
+    `SELECT p.order_id, p.schedule_id, o.enquiry_id, p.amount_paise,
+            e.user_id, e.customer_id, e.customer_email, e.reference, e.quote_token
        FROM payments p
        JOIN orders o ON o.id = p.order_id
+       JOIN enquiries e ON e.id = o.enquiry_id
       WHERE p.id = $1`,
     [paymentId],
   );
   if (!found.rowCount) return;
 
-  const { schedule_id: scheduleId, enquiry_id: enquiryId } = found.rows[0];
+  const {
+    order_id: orderId,
+    schedule_id: scheduleId,
+    enquiry_id: enquiryId,
+    amount_paise: amountPaise,
+    user_id: userId,
+    customer_id: customerId,
+    customer_email: customerEmail,
+    reference,
+    quote_token: quoteToken,
+  } = found.rows[0];
 
   if (scheduleId) {
     await markSchedulePaid(client, String(scheduleId));
@@ -642,23 +738,42 @@ async function finalizeSettlement(
   if (settled) {
     await client.query(
       `UPDATE orders SET status = 'confirmed', updated_at = NOW()
-        WHERE id = (SELECT order_id FROM payments WHERE id = $1)
+        WHERE id = $1
           AND status <> 'confirmed'`,
-      [paymentId],
+      [orderId],
     );
     await client.query(
       `UPDATE enquiries SET status = 'converted', updated_at = NOW()
-        WHERE id = $1 AND status = 'quoted'`,
+        WHERE id = $1 AND status IN ('quoted', 'quotation_sent')`,
       [enquiryId],
     );
   } else {
     await client.query(
       `UPDATE orders SET status = 'processing', updated_at = NOW()
-        WHERE id = (SELECT order_id FROM payments WHERE id = $1)
+        WHERE id = $1
           AND status = 'pending'`,
-      [paymentId],
+      [orderId],
     );
   }
+
+  await client.query(
+    `UPDATE payments
+        SET reconciliation_status = CASE WHEN reconciliation_status = 'unreconciled' THEN 'matched' ELSE reconciliation_status END,
+            reconciled_by = COALESCE(reconciled_by, $2),
+            reconciled_at = COALESCE(reconciled_at, NOW())
+      WHERE id = $1`,
+    [paymentId, actorEmail],
+  );
+
+  await issueInvoiceForPayment(client, {
+    paymentId,
+    docType: settled ? "tax_invoice" : "receipt",
+  }).catch(() => null);
+
+  await ensureProjectForOrder(client, {
+    orderId: String(orderId),
+    actorEmail,
+  }).catch(() => null);
 
   await client.query(
     `INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, details)
@@ -669,6 +784,19 @@ async function finalizeSettlement(
       JSON.stringify({ scheduleId: scheduleId ?? null, enquiryId, fullySettled: settled }),
     ],
   );
+
+  // Schedule non-blocking notification outside critical SQL failure path
+  void createNotification({
+    userId,
+    customerId,
+    recipientEmail: customerEmail,
+    eventType: settled ? "order_confirmed" : "payment_successful",
+    title: settled
+      ? `Payment verified & order confirmed (${reference})`
+      : `Milestone payment verified (${reference})`,
+    message: `Payment of ₹${paiseToRupees(Number(amountPaise))} has been verified. Your receipt and project status are available in your dashboard.`,
+    link: quoteToken ? `/quote/${quoteToken}` : "/account",
+  });
 }
 
 export type AdminPayment = QuotePaymentSummary & {
@@ -678,6 +806,11 @@ export type AdminPayment = QuotePaymentSummary & {
   customerName: string;
   customerPhone: string;
   scheduleSequence: number | null;
+  reconciliationStatus: string;
+  bankReference: string | null;
+  reconciliationNotes: string | null;
+  invoiceId: string | null;
+  refundedPaise: number;
 };
 
 export async function loadAdminPayments(filter: {
@@ -704,8 +837,11 @@ export async function loadAdminPayments(filter: {
     `SELECT p.id, p.order_id, p.provider_payment_id, p.amount, p.amount_paise,
             p.status, p.method, p.utr, p.checkout_url, p.schedule_id,
             p.created_at, p.confirmed_at,
+            p.reconciliation_status, p.bank_reference, p.reconciliation_notes,
             s.label AS schedule_label, s.sequence AS schedule_sequence,
-            o.enquiry_id, e.reference, e.customer_name, e.customer_phone
+            o.enquiry_id, e.reference, e.customer_name, e.customer_phone,
+            (SELECT i.id FROM invoices i WHERE i.payment_id = p.id LIMIT 1) AS invoice_id,
+            COALESCE((SELECT SUM(r.amount_paise) FROM payment_refunds r WHERE r.payment_id = p.id AND r.status IN ('approved', 'processed')), 0)::bigint AS refunded_paise
        FROM payments p
        JOIN orders o ON o.id = p.order_id
        JOIN enquiries e ON e.id = o.enquiry_id
@@ -727,6 +863,13 @@ export async function loadAdminPayments(filter: {
       row.schedule_sequence === null || row.schedule_sequence === undefined
         ? null
         : Number(row.schedule_sequence),
+    reconciliationStatus: String(row.reconciliation_status ?? "unreconciled"),
+    bankReference: row.bank_reference ? String(row.bank_reference) : null,
+    reconciliationNotes: row.reconciliation_notes
+      ? String(row.reconciliation_notes)
+      : null,
+    invoiceId: row.invoice_id ? String(row.invoice_id) : null,
+    refundedPaise: Number(row.refunded_paise ?? 0),
   }));
 }
 

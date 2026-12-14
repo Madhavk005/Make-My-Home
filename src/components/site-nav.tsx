@@ -9,7 +9,9 @@ import {
   Calculator,
   ChevronDown,
   FileText,
+  HardHat,
   Home,
+  HelpCircle,
   Menu,
   PackageSearch,
   Phone,
@@ -176,6 +178,11 @@ export function DesktopNav({ nodes, phone, whatsappNumber, businessName }: NavPr
         />
       </button>
 
+      <Link href="/services" className="nav-link">
+        <HardHat className="h-4 w-4" aria-hidden="true" />
+        Services
+      </Link>
+
       <Link href="/search" className="nav-link">
         <PackageSearch className="h-4 w-4" aria-hidden="true" />
         {t("allProducts")}
@@ -184,6 +191,11 @@ export function DesktopNav({ nodes, phone, whatsappNumber, businessName }: NavPr
       <Link href="/brands" className="nav-link">
         <Tags className="h-4 w-4" aria-hidden="true" />
         {t("brands")}
+      </Link>
+
+      <Link href="/how-it-works" className="nav-link nav-link-extra">
+        <HelpCircle className="h-4 w-4" aria-hidden="true" />
+        How It Works
       </Link>
 
       <Link href="/about" className="nav-link">

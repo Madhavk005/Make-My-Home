@@ -4,6 +4,9 @@ import { AccountPanel } from "@/components/account-panel";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { translate } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { isPublicSignUpEnabled } from "@/lib/platform-settings";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
@@ -15,7 +18,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AccountPage() {
-  const locale = await getLocale();
+  const [locale, allowPublicSignUp] = await Promise.all([
+    getLocale(),
+    isPublicSignUpEnabled(),
+  ]);
 
   return (
     <div className="container section-compact">
@@ -31,7 +37,7 @@ export default async function AccountPage() {
         <UserRound className="h-6 w-6" aria-hidden="true" />
       </div>
 
-      <AccountPanel allowPublicSignUp />
+      <AccountPanel allowPublicSignUp={allowPublicSignUp} />
     </div>
   );
 }
