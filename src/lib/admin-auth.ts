@@ -1,7 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import {
@@ -88,6 +88,9 @@ export async function getAdminAuthContext(): Promise<{
   if (!session?.user?.email) {
     return { context: null, status: 401 };
   }
+  if (!session.user.emailVerified) {
+    return { context: null, status: 403 };
+  }
 
   const { dbRoles, dbPermissions } = await loadDbRolesAndPermissions(session.user.id);
   const resolved = resolveEffectivePermissions({
@@ -132,6 +135,12 @@ export async function requireAdminContext() {
   if (!context) {
     redirect("/admin/login");
   }
+  return context;
+}
+
+export async function requireAdminPermission(permission: PermissionKey) {
+  const context = await requireAdminContext();
+  if (!hasPermission(context, permission)) notFound();
   return context;
 }
 

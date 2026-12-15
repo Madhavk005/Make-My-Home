@@ -1,5 +1,11 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
+import { AdminSettings } from "@/components/admin-settings";
+import { requireAdminPermission } from "@/lib/admin-auth";
+import {
+  getQuotationDefaultSettings,
+  getRegistrationSetting,
+} from "@/lib/platform-settings";
 
 const requiredBusinessDetails = [
   "Verified business phone and WhatsApp number",
@@ -8,12 +14,27 @@ const requiredBusinessDetails = [
   "Hindi business copy, with English copy where available",
 ];
 
-export default function AdminSettingsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AdminSettingsPage() {
+  await requireAdminPermission("settings:manage");
+  const [registration, quotationDefaults] = await Promise.all([
+    getRegistrationSetting(),
+    getQuotationDefaultSettings(),
+  ]);
+
   return (
     <>
       <PageHeader
         title="Settings"
-        description="Manage the public business details shown across the storefront."
+        description="Control registration, quotation defaults, and public business details."
+      />
+      <AdminSettings
+        allowPublicSignUp={registration.allowPublicSignUp}
+        envValue={registration.envValue}
+        updatedBy={registration.updatedBy}
+        updatedAt={registration.updatedAt}
+        quotationDefaults={quotationDefaults}
       />
       <div className="card">
         <div className="card-body">

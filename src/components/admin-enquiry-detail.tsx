@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Trash2 } from "lucide-react";
 import { AdminQuotationBuilder } from "./admin-quotation-builder";
 import { AdminScheduleEditor } from "./admin-schedule-editor";
 import { StatusBadge } from "./admin/status-badge";
@@ -101,7 +102,17 @@ async function fetchEnquiry(id: string): Promise<LoadedData> {
   return { enquiryData, paymentData: payments?.[0] ?? null };
 }
 
-export function AdminEnquiryDetail({ id }: { id: string }) {
+export function AdminEnquiryDetail({
+  id,
+  quotationDefaults,
+}: {
+  id: string;
+  quotationDefaults?: {
+    defaultGstPercent: number;
+    defaultValidityDays: number;
+    defaultTerms: string;
+  };
+}) {
   const [enquiry, setEnquiry] = useState<Enquiry | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [status, setStatus] = useState("");
@@ -111,6 +122,7 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [deciding, setDeciding] = useState(false);
   const [rejectNote, setRejectNote] = useState("");
+    const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const applyData = useCallback(({ enquiryData, paymentData }: LoadedData) => {
@@ -198,6 +210,25 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
     }
   }
 
+  async function deleteAttachment(attachment: Attachment) {
+    if (!window.confirm(`Permanently delete ${attachment.file_name}?`)) return;
+    setDeletingAttachmentId(attachment.id);
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/enquiries/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachment.id)}`,
+        { method: "DELETE" },
+      );
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Could not delete attachment.");
+      applyData(await fetchEnquiry(id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not delete attachment.");
+    } finally {
+      setDeletingAttachmentId(null);
+    }
+  }
+
   if (!enquiry) return <p className="text-secondary">Loading...</p>;
 
   const quoteLink =
@@ -251,6 +282,16 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
                   >
                     {att.file_name} ({Math.max(1, Math.round(att.size_bytes / 1024))} KB)
                   </a>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger ms-2"
+                    aria-label={`Delete ${att.file_name}`}
+                    disabled={deletingAttachmentId === att.id}
+                    onClick={() => deleteAttachment(att)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span className="ms-1">{deletingAttachmentId === att.id ? "Deleting…" : "Delete"}</span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -281,6 +322,7 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
         enquiryId={enquiry.id}
         quotation={enquiry.quotation ?? null}
         defaultReply={enquiry.quote_reply}
+        defaults={quotationDefaults}
         onSaved={async () => {
           applyData(await fetchEnquiry(id));
         }}

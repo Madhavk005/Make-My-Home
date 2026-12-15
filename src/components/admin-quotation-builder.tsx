@@ -13,10 +13,17 @@ type LineDraft = {
   taxRatePercent: string;
 };
 
+type QuotationDefaults = {
+  defaultGstPercent: number;
+  defaultValidityDays: number;
+  defaultTerms: string;
+};
+
 type Props = {
   enquiryId: string;
   quotation: QuotationRecord | null;
   defaultReply?: string | null;
+  defaults?: QuotationDefaults;
   onSaved: () => Promise<void> | void;
 };
 
@@ -28,18 +35,25 @@ function formatINR(paise: number): string {
   }).format(paise / 100);
 }
 
-function defaultValidityDate(): string {
+function defaultValidityDate(days = 15): string {
   const date = new Date();
-  date.setDate(date.getDate() + 15);
+  date.setDate(date.getDate() + Math.max(1, Math.round(days)));
   return date.toISOString().slice(0, 10);
+}
+
+function percentLabel(value: number): string {
+  return String(value).replace(/\.00$/, "");
 }
 
 export function AdminQuotationBuilder({
   enquiryId,
   quotation,
   defaultReply,
+  defaults,
   onSaved,
 }: Props) {
+  const defaultGstPercent = defaults?.defaultGstPercent ?? 18;
+  const defaultValidityDays = defaults?.defaultValidityDays ?? 15;
   const initialLines: LineDraft[] = quotation?.currentVersion?.items.length
     ? quotation.currentVersion.items.map((item) => ({
         itemType: item.itemType,
@@ -56,7 +70,7 @@ export function AdminQuotationBuilder({
           quantity: "1",
           unit: "project",
           unitPrice: "",
-          taxRatePercent: "18",
+          taxRatePercent: percentLabel(defaultGstPercent),
         },
       ];
 
@@ -71,7 +85,10 @@ export function AdminQuotationBuilder({
       ? (quotation.currentVersion.additionalChargesPaise / 100).toFixed(2)
       : "0",
   );
-  const [validUntil, setValidUntil] = useState(quotation?.validUntil ?? "");
+  const [validUntil, setValidUntil] = useState(
+    quotation?.validUntil ??
+      (quotation ? "" : defaultValidityDate(defaultValidityDays)),
+  );
   const [noExpiry, setNoExpiry] = useState(Boolean(quotation && !quotation.validUntil));
   const [customerMessage, setCustomerMessage] = useState(
     quotation?.currentVersion?.customerMessage ?? defaultReply ?? "",
@@ -82,6 +99,7 @@ export function AdminQuotationBuilder({
   );
   const [termsAndConditions, setTermsAndConditions] = useState(
     quotation?.currentVersion?.termsAndConditions ??
+      defaults?.defaultTerms ??
       "1. Quotation is valid until the stated validity date.\n2. Work begins after initial milestone confirmation.",
   );
   const [saving, setSaving] = useState(false);
@@ -118,7 +136,7 @@ export function AdminQuotationBuilder({
         quantity: "1",
         unit: "unit",
         unitPrice: "",
-        taxRatePercent: "18",
+        taxRatePercent: percentLabel(defaultGstPercent),
       },
     ]);
   }
@@ -153,7 +171,9 @@ export function AdminQuotationBuilder({
           })),
           discountRupees: discountRupees || 0,
           additionalChargesRupees: additionalRupees || 0,
-          validUntil: noExpiry ? null : validUntil || defaultValidityDate(),
+          validUntil: noExpiry
+            ? null
+            : validUntil || defaultValidityDate(defaultValidityDays),
           customerMessage,
           paymentTerms,
           termsAndConditions,
@@ -349,7 +369,9 @@ export function AdminQuotationBuilder({
               <span className="form-check-label">No expiry</span>
             </label>
             {!validUntil && !noExpiry ? (
-              <p className="form-hint mb-0">Defaults to 15 days after issue.</p>
+              <p className="form-hint mb-0">
+                Defaults to {defaultValidityDays} days after issue.
+              </p>
             ) : null}
           </div>
         </div>

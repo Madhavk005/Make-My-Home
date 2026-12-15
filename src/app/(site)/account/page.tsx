@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { UserRound } from "lucide-react";
 import { AccountPanel } from "@/components/account-panel";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { loadAccountOverview } from "@/lib/account";
+import { auth } from "@/lib/auth";
 import { translate } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
 import { isPublicSignUpEnabled } from "@/lib/platform-settings";
+import { isEmailDeliveryConfigured } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +22,21 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AccountPage() {
-  const [locale, allowPublicSignUp] = await Promise.all([
+  const [locale, allowPublicSignUp, session] = await Promise.all([
     getLocale(),
     isPublicSignUpEnabled(),
+    auth.api
+      .getSession({ headers: await headers() })
+      .catch(() => null),
   ]);
+
+  const overview =
+    session?.user?.emailVerified && session.user.email
+      ? await loadAccountOverview({
+          userId: session.user.id,
+          email: session.user.email,
+        }).catch(() => null)
+      : null;
 
   return (
     <div className="container section-compact">
@@ -37,7 +52,10 @@ export default async function AccountPage() {
         <UserRound className="h-6 w-6" aria-hidden="true" />
       </div>
 
-      <AccountPanel allowPublicSignUp={allowPublicSignUp} />
+      <AccountPanel
+        allowPublicSignUp={allowPublicSignUp && isEmailDeliveryConfigured()}
+        overview={overview}
+      />
     </div>
   );
 }

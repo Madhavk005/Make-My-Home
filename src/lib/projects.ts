@@ -3,33 +3,18 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
 import { createNotification } from "@/lib/notifications";
+import {
+  PROJECT_STATUS_LABELS,
+  isProjectStatus,
+  type ProjectStatus,
+} from "@/lib/project-core";
 
-export const PROJECT_STATUSES = [
-  "order_confirmed",
-  "planning",
-  "in_progress",
-  "on_hold",
-  "completed",
-  "cancelled",
-] as const;
-
-export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
-
-export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
-  order_confirmed: "Order Confirmed",
-  planning: "Planning",
-  in_progress: "In Progress",
-  on_hold: "On Hold",
-  completed: "Completed",
-  cancelled: "Cancelled",
-};
-
-export function isProjectStatus(value: unknown): value is ProjectStatus {
-  return (
-    typeof value === "string" &&
-    PROJECT_STATUSES.includes(value as ProjectStatus)
-  );
-}
+export {
+  PROJECT_STATUSES,
+  PROJECT_STATUS_LABELS,
+  isProjectStatus,
+  type ProjectStatus,
+} from "@/lib/project-core";
 
 /**
  * Ensures a `projects` row exists for an order once payment reaches confirmation.
@@ -212,4 +197,156 @@ export async function updateProjectStatus(input: {
       link: "/account",
     });
   }
+}
+
+export type AdminProjectRow = {
+  id: string;
+  projectCode: string;
+  title: string;
+  status: ProjectStatus;
+  orderId: string;
+  orderReference: string | null;
+  enquiryId: string | null;
+  enquiryReference: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  customerEmail: string | null;
+  startDate: string | null;
+  estimatedEndDate: string | null;
+  actualEndDate: string | null;
+  assignedManagerEmail: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function toDateOnly(value: string | Date | null): string | null {
+  if (!value) return null;
+  return new Date(value).toISOString().slice(0, 10);
+}
+
+export async function loadAdminProjects(input: {
+  status?: string | null;
+  search?: string | null;
+  projectId?: string | null;
+  limit?: number;
+} = {}): Promise<AdminProjectRow[]> {
+  const status = isProjectStatus(input.status) ? input.status : null;
+  const search = input.search?.trim().slice(0, 80) || null;
+  const limit = Math.min(Math.max(Math.round(input.limit ?? 100), 1), 200);
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (input.projectId) {
+    params.push(input.projectId);
+    conditions.push(`p.id = $${params.length}`);
+  }
+  if (status) {
+    params.push(status);
+    conditions.push(`p.status = $${params.length}`);
+  }
+  if (search) {
+    params.push(`%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`);
+    const idx = params.length;
+    conditions.push(
+      `(p.project_code ILIKE $${idx} ESCAPE '\\' OR p.title ILIKE $${idx} ESCAPE '\\'
+        OR COALESCE(o.reference, '') ILIKE $${idx} ESCAPE '\\'
+        OR COALESCE(e.customer_name, '') ILIKE $${idx} ESCAPE '\\'
+        OR COALESCE(e.customer_phone, '') ILIKE $${idx} ESCAPE '\\'
+        OR COALESCE(p.assigned_manager_email, '') ILIKE $${idx} ESCAPE '\\')`,
+    );
+  }
+  params.push(limit);
+
+  const result = await pool.query<{
+    id: string;
+    project_code: string;
+    title: string;
+    status: string;
+    order_id: string;
+    order_reference: string | null;
+    enquiry_id: string | null;
+    enquiry_reference: string | null;
+    customer_name: string | null;
+    customer_phone: string | null;
+    customer_email: string | null;
+    start_date: string | Date | null;
+    estimated_end_date: string | Date | null;
+    actual_end_date: string | Date | null;
+    assigned_manager_email: string | null;
+    notes: string | null;
+    created_at: string | Date;
+    updated_at: string | Date;
+  }>(
+    `SELECT p.id, p.project_code, p.title, p.status, p.order_id,
+            o.reference AS order_reference,
+            p.enquiry_id, e.reference AS enquiry_reference,
+            e.customer_name, e.customer_phone, e.customer_email,
+            p.start_date, p.estimated_end_date, p.actual_end_date,
+            p.assigned_manager_email, p.notes, p.created_at, p.updated_at
+       FROM projects p
+       LEFT JOIN orders o ON o.id = p.order_id
+       LEFT JOIN enquiries e ON e.id = p.enquiry_id
+      ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
+      ORDER BY p.updated_at DESC
+      LIMIT $${params.length}`,
+    params,
+  );
+
+  return result.rows.map((row) => ({
+    id: row.id,
+    projectCode: row.project_code,
+    title: row.title,
+    status: isProjectStatus(row.status) ? row.status : "order_confirmed",
+    orderId: row.order_id,
+    orderReference: row.order_reference,
+    enquiryId: row.enquiry_id,
+    enquiryReference: row.enquiry_reference,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    customerEmail: row.customer_email,
+    startDate: toDateOnly(row.start_date),
+    estimatedEndDate: toDateOnly(row.estimated_end_date),
+    actualEndDate: toDateOnly(row.actual_end_date),
+    assignedManagerEmail: row.assigned_manager_email,
+    notes: row.notes,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  }));
+}
+
+export type ProjectHistoryEntry = {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  note: string | null;
+  changedBy: string | null;
+  createdAt: string;
+};
+
+export async function loadProjectHistory(projectId: string): Promise<ProjectHistoryEntry[]> {
+  const result = await pool.query<{
+    id: string;
+    from_status: string | null;
+    to_status: string;
+    note: string | null;
+    changed_by: string | null;
+    created_at: string | Date;
+  }>(
+    `SELECT id, from_status, to_status, note, changed_by, created_at
+       FROM project_status_history
+      WHERE project_id = $1
+      ORDER BY created_at DESC
+      LIMIT 100`,
+    [projectId],
+  );
+
+  return result.rows.map((row) => ({
+    id: row.id,
+    fromStatus: row.from_status,
+    toStatus: row.to_status,
+    note: row.note,
+    changedBy: row.changed_by,
+    createdAt: new Date(row.created_at).toISOString(),
+  }));
 }
