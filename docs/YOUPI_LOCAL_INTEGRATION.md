@@ -418,7 +418,9 @@ select sequence, label, amount_paise, status from payment_schedules order by seq
 
 The quote page shows "Payment is being verified" and polls every 10 s. **It must not show "paid"** — manual UPI is never auto-settled.
 
-**API-only runs:** a session created by `POST /api/quotes/<token>/pay` stays `INITIATED` until the browser binds a device/customer, and `manual-utr` only accepts `ACTIVE` or `MANUAL_REVIEW`. In the browser this happens automatically. When driving the flow with `curl`, activate it first:
+**Customer sign-in at the gateway (required before a session activates).** YOUPI will not activate a UPI session until a gateway customer is bound to it, so the served checkout page asks the payer to sign in with a WhatsApp OTP. Locally the Berry/WhatsApp dispatcher is unconfigured, so set `YOUPI_EXPOSE_DEV_OTP=true` in `youpi-pg/.env` and restart the gateway; the OTP is then returned as `devOtp` by `POST /api/v1/customer/send-otp` instead of being delivered. In production that flag must stay off and YOUPI's WhatsApp delivery must be configured, or the storefront needs a token handoff so a customer already signed in on `makemyhome.shop` is not asked to create a second account. This is a product decision, not a code defect.
+
+**API-only runs:** a session created by `POST /api/quotes/<token>/pay` stays `INITIATED` until the browser binds a device/customer, and `manual-utr` only accepts `ACTIVE` or `MANUAL_REVIEW`. In the browser this happens automatically. When driving the flow with `curl`, either complete the gateway sign-in and `POST /api/v1/checkout/<id>/bind-customer`, or activate the session with the admin token first:
 
 ```bash
 TOKEN=$(cat youpi-pg/data/.secrets/admin_api_token)
@@ -455,6 +457,7 @@ Repeat for the remaining milestones. On the last one, the order becomes `confirm
 | Tamper amount in the body | Ignored — amount comes from the schedule |
 | Duplicate webhook delivery | `200 { duplicate: true }`, no second settlement |
 | Wrong amount / order / currency in a signed webhook | Logged, payment unchanged |
+| Gateway returns a different amount/order than requested on create | `502 GATEWAY_MISMATCH`, nothing persisted |
 | Unsigned or tampered webhook | `401` |
 | Non-main admin changes the split | `403` when `MAIN_ADMIN_EMAIL` is set |
 | Overpayment | Impossible by construction; verify no pending schedule exceeds the remaining balance |
