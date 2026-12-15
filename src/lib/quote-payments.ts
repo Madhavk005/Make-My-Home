@@ -3,11 +3,12 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { pool } from "./db";
 import {
-  gatewayOrderIdForAttempt,
   effectiveQuoteAmountPaise,
+  gatewayOrderIdForAttempt,
   localStatusForEvent,
   localStatusForGatewayStatus,
   matchesPaymentAttempt,
+  matchesRequestedCharge,
   paiseToRupees,
   rupeesToPaise,
   type LocalPaymentStatus,
@@ -417,6 +418,22 @@ export async function startQuotePayment(input: {
     throw new QuotePaymentError(
       "The payment gateway did not return a checkout link.",
       "NO_CHECKOUT_URL",
+      502,
+    );
+  }
+
+  // The gateway is trusted to move money, not to redefine what we asked for.
+  // Refuse to persist an attempt whose order, amount or currency differs from
+  // the milestone we sent, so a misconfigured or compromised gateway cannot
+  // record a charge the customer never approved.
+  if (!matchesRequestedCharge(gateway, {
+    orderId: gatewayOrderId,
+    amountPaise,
+    currency: "INR",
+  })) {
+    throw new QuotePaymentError(
+      "The payment gateway returned a payment that does not match this milestone.",
+      "GATEWAY_MISMATCH",
       502,
     );
   }

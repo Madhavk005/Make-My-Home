@@ -14,9 +14,9 @@ This document is written against the repository as it actually is. Every file pa
 |---|---|
 | Branch | `feature/youpi-local-payment-integration` (created from `main` at `8ea4f95`) |
 | Typecheck | passes (`npm run typecheck`) |
-| Unit tests | 32/32 pass (`npm test`) |
+| Unit tests | 52/52 pass (`npm test`) |
 | Lint | passes, 4 pre-existing warnings in unrelated scripts |
-| Migrations 001–009 | apply cleanly in order on a fresh Postgres database (verified) |
+| Migrations 001–013 | apply cleanly in order on a fresh Postgres database (verified) |
 | End-to-end flow | verified against Postgres: split → open stage → pay → webhook → admin confirm → convert |
 | Live local gateway run | verified 13 Dec 2026 against `youpi-pg` (checkout → UTR → signed webhook → admin confirm → order `confirmed`) |
 | Production storefront | `https://makemyhome.shop` |
@@ -261,7 +261,7 @@ createdb mmh_youpi_local
 DATABASE_MIGRATION_URL=postgresql://localhost:5432/mmh_youpi_local npm run db:migrate
 ```
 
-Expected tail: `001…009` applied.
+Expected tail: `001…013` applied.
 
 > `mmh_youpi_local` is a scratch DB created for this work. The existing `mmh_payment_test*` DBs belong to other experiments — leave them alone.
 

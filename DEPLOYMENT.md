@@ -47,7 +47,7 @@ Run npm run env:check -- --production before release. Preview deployments use VE
 2. In Supabase, use Connect to copy the transaction-pooler URL for Vercel and set it as DATABASE_URL. Keep SSL enabled.
 3. Set DIRECT_URL to the session-pooler URL (port 5432) for Prisma CLI operations. The custom SQL migration runner also uses DIRECT_URL unless DATABASE_MIGRATION_URL is set.
 4. Run npm run db:migrate. The runner applies all files in database/migrations in order and records each applied migration.
-5. Confirm `schema_migrations` includes migrations 001 through 009. Migration 008 adds `payment_schedules` and 009 adds per-stage payment authorisation. The files are tracked in Git; deploy the commit that contains them before running the migration.
+5. Confirm `schema_migrations` includes migrations 001 through 013. Migrations 008 and 009 add `payment_schedules` and per-stage payment authorisation; 010 adds RBAC and user links; 011 adds services and enquiry fields; 012 adds quotations, invoices and refunds; 013 adds projects and notifications. The files are tracked in Git; deploy the commit that contains them before running the migration.
 
 Do not run only 001_create_enquiries.sql: Better Auth, audit logs, admin enquiry notes, quotes and online payments also require their migrations.
 

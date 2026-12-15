@@ -6,6 +6,7 @@ import {
   localStatusForEvent,
   localStatusForGatewayStatus,
   matchesPaymentAttempt,
+  matchesRequestedCharge,
   paiseToRupees,
   rupeesToPaise,
   signWebhookBody,
@@ -69,6 +70,23 @@ test("provider responses must match the stored payment identity and amount", () 
   assert.equal(matchesPaymentAttempt({ ...response, amountPaise: 12_499 }, expected), false);
   assert.equal(matchesPaymentAttempt({ ...response, currency: "USD" }, expected), false);
   assert.equal(matchesPaymentAttempt({ ...response, amountPaise: "12.5" }, expected), false);
+});
+
+test("a new gateway charge must match the order and amount we requested", () => {
+  const expected = { orderId: "order-1", amountPaise: 12_500, currency: "INR" };
+
+  // The create call has no payment id yet, so only the charge is checked.
+  assert.equal(matchesRequestedCharge({ ...expected }, expected), true);
+
+  assert.equal(matchesRequestedCharge({ ...expected, orderId: "order-2" }, expected), false);
+  assert.equal(matchesRequestedCharge({ ...expected, amountPaise: 12_501 }, expected), false);
+  assert.equal(matchesRequestedCharge({ ...expected, amountPaise: undefined }, expected), false);
+  assert.equal(matchesRequestedCharge({ ...expected, currency: "USD" }, expected), false);
+
+  // Refuse to compare against a non-INR or nonsensical expectation.
+  assert.equal(matchesRequestedCharge(expected, { ...expected, currency: "USD" }), false);
+  assert.equal(matchesRequestedCharge(expected, { ...expected, amountPaise: 0 }), false);
+  assert.equal(matchesRequestedCharge(expected, { ...expected, amountPaise: 12.5 }), false);
 });
 
 test("isYoupiEvent accepts only documented outcomes", () => {

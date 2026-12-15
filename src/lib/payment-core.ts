@@ -85,6 +85,38 @@ export function localStatusForGatewayStatus(
   }
 }
 
+/**
+ * Confirms a provider response describes the charge we asked for.
+ *
+ * The gateway moves money; it does not define what we charged. A response whose
+ * order, amount or currency differs from what was requested must never be
+ * persisted as that attempt, or a misconfigured gateway could record a payment
+ * the customer never approved.
+ */
+export function matchesRequestedCharge(
+  response: {
+    orderId: string;
+    amountPaise?: number | string;
+    currency: string;
+  },
+  expected: {
+    orderId: string;
+    amountPaise: number;
+    currency: string;
+  },
+): boolean {
+  const amountPaise = Number(response.amountPaise);
+  return (
+    expected.currency === "INR" &&
+    expected.amountPaise > 0 &&
+    Number.isSafeInteger(expected.amountPaise) &&
+    response.orderId === expected.orderId &&
+    response.currency === expected.currency &&
+    Number.isSafeInteger(amountPaise) &&
+    amountPaise === expected.amountPaise
+  );
+}
+
 /** Confirms a provider response describes the exact persisted payment attempt. */
 export function matchesPaymentAttempt(
   response: {
@@ -100,16 +132,9 @@ export function matchesPaymentAttempt(
     currency: string;
   },
 ): boolean {
-  const amountPaise = Number(response.amountPaise);
   return (
-    expected.currency === "INR" &&
-    expected.amountPaise > 0 &&
-    Number.isSafeInteger(expected.amountPaise) &&
     response.paymentId === expected.paymentId &&
-    response.orderId === expected.orderId &&
-    response.currency === expected.currency &&
-    Number.isSafeInteger(amountPaise) &&
-    amountPaise === expected.amountPaise
+    matchesRequestedCharge(response, expected)
   );
 }
 
