@@ -99,7 +99,7 @@ function trimTrailingSlash(value: string): string {
 export function getYoupiConfig(): YoupiConfig {
   const enabled = (process.env.PAYMENTS_ENABLED ?? "true").trim().toLowerCase() !== "false";
   const apiUrl = trimTrailingSlash(
-    process.env.YOUPI_API_URL?.trim() || "http://localhost:7000",
+    process.env.YOUPI_API_URL?.trim() || "http://localhost:6100",
   );
   const merchantId = process.env.YOUPI_MERCHANT_ID?.trim() ?? "";
   const merchantKey = process.env.YOUPI_MERCHANT_API_KEY?.trim() ?? "";

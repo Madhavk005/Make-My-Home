@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { getAdminApiSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import { reorderCategories } from "@/lib/admin-categories";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const auth = await getAdminApiSession();
-  if (!auth.session) {
+  const auth = await requireAdminPermissionApi("categories:write");
+  if (!auth.context) {
     return NextResponse.json(
       { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
       { status: auth.status },
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await reorderCategories(parentId, ids, auth.session.user.email);
+    const result = await reorderCategories(parentId, ids, auth.context.session.user.email);
     if (!result.ok) {
       return NextResponse.json({ error: result.errors[0] }, { status: result.status });
     }

@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   const rawBody = await request.text();
-  if (rawBody.length > MAX_BODY_BYTES) {
+  if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
     return NextResponse.json({ error: "Payload too large." }, { status: 413 });
   }
 
@@ -50,21 +50,25 @@ export async function POST(request: Request) {
   if (
     !payload ||
     !isYoupiEvent(payload.event) ||
-    typeof payload.paymentId !== "string" ||
-    typeof payload.orderId !== "string" ||
-    !Number.isFinite(Number(payload.amountPaise))
+    typeof payload.paymentId !== "string" || !payload.paymentId.trim() ||
+    typeof payload.orderId !== "string" || !payload.orderId.trim() ||
+    typeof payload.method !== "string" || !payload.method.trim() ||
+    payload.currency !== "INR" ||
+    !Number.isSafeInteger(payload.amountPaise) || payload.amountPaise <= 0
   ) {
     return NextResponse.json({ error: "Invalid webhook payload." }, { status: 400 });
   }
 
   const deliveryId =
     request.headers.get("x-gateway-delivery-id")?.trim() ||
-    payload.deliveryId?.trim() ||
-    `${payload.paymentId}:${payload.event}`;
+    payload.deliveryId?.trim();
+  if (!deliveryId || deliveryId.length > 200) {
+    return NextResponse.json({ error: "Missing or invalid delivery ID." }, { status: 400 });
+  }
 
   try {
     const result = await applyYoupiWebhook(
-      { ...payload, amountPaise: Number(payload.amountPaise) },
+      payload,
       deliveryId,
     );
 

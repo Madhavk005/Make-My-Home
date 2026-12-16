@@ -108,6 +108,29 @@ export default async function CategoriesPage() {
         </div>
       </section>
 
+      {tree.length > 0 ? (
+        <div className="border-b border-line bg-surface">
+          <div className="container">
+            <nav
+              aria-label={translate(locale, "categories")}
+              className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto py-3"
+            >
+              {tree.map((primary, index) => (
+                <a key={primary._id} href={`#primary-${primary._id}`} className="chip shrink-0">
+                  <span className="font-mono text-[10px] text-primary-deep">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  {primary.name}
+                  <span className="font-mono text-[10px] text-ink-faint">
+                    {primary.productCount}
+                  </span>
+                </a>
+              ))}
+            </nav>
+          </div>
+        </div>
+      ) : null}
+
       {tree.length === 0 ? (
         <div className="container section">
           <div className="border border-line bg-surface p-10 text-center">
@@ -128,7 +151,7 @@ export default async function CategoriesPage() {
               <section
                 key={primary._id}
                 aria-labelledby={`primary-${primary._id}`}
-                className={primaryIndex > 0 ? "mt-14 border-t border-line pt-10 sm:mt-20" : ""}
+                className={`scroll-mt-32 ${primaryIndex > 0 ? "mt-14 border-t border-line pt-10 sm:mt-20" : ""}`}
               >
                 <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
                   <div className="flex max-w-2xl items-start gap-4">
@@ -168,16 +191,16 @@ export default async function CategoriesPage() {
                       <div key={secondary._id} className="flex flex-col">
                         <CategoryCard category={secondary} />
                         {secondary.children.length > 0 ? (
-                          <ul className="mt-3 grid gap-x-3 gap-y-1 border-t border-line-soft pt-2.5">
+                          <ul className="mt-3 flex flex-wrap gap-1.5 border-t border-line-soft pt-3">
                             {secondary.children.map((tertiary) => (
                               <li key={tertiary._id}>
                                 <Link
                                   href={categoryHref(tertiary.path)}
-                                  className="inline-flex min-h-8 items-center text-[11px] font-medium text-ink-soft transition-colors hover:text-primary-deep"
+                                  className="inline-flex min-h-7 items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink-soft transition-colors hover:border-primary/40 hover:bg-sand hover:text-primary-deep"
                                 >
                                   {tertiary.name}
                                   {tertiary.productCount > 0 ? (
-                                    <span className="ml-1.5 font-mono text-[11px] text-ink-faint">
+                                    <span className="font-mono text-[10px] text-ink-faint">
                                       {tertiary.productCount}
                                     </span>
                                   ) : null}

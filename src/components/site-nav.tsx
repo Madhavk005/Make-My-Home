@@ -4,17 +4,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowLeft,
   ArrowRight,
   Calculator,
   ChevronDown,
   FileText,
+  HardHat,
   Home,
+  HelpCircle,
   Menu,
   PackageSearch,
   Phone,
   Tags,
   Truck,
+  UserRound,
   X,
 } from "lucide-react";
 import type { NavNode } from "@/lib/nav";
@@ -176,6 +178,11 @@ export function DesktopNav({ nodes, phone, whatsappNumber, businessName }: NavPr
         />
       </button>
 
+      <Link href="/services" className="nav-link">
+        <HardHat className="h-4 w-4" aria-hidden="true" />
+        Services
+      </Link>
+
       <Link href="/search" className="nav-link">
         <PackageSearch className="h-4 w-4" aria-hidden="true" />
         {t("allProducts")}
@@ -184,6 +191,11 @@ export function DesktopNav({ nodes, phone, whatsappNumber, businessName }: NavPr
       <Link href="/brands" className="nav-link">
         <Tags className="h-4 w-4" aria-hidden="true" />
         {t("brands")}
+      </Link>
+
+      <Link href="/how-it-works" className="nav-link nav-link-extra">
+        <HelpCircle className="h-4 w-4" aria-hidden="true" />
+        How It Works
       </Link>
 
       <Link href="/about" className="nav-link">
@@ -211,7 +223,7 @@ export function DesktopNav({ nodes, phone, whatsappNumber, businessName }: NavPr
         Quotation
       </Link>
 
-      <div className="ml-auto hidden items-center gap-2 xl:flex">
+      <div className="ml-auto hidden items-center gap-2 2xl:flex">
         <ContactActions
           phone={phone}
           whatsappNumber={whatsappNumber}
@@ -348,11 +360,12 @@ export function MobileNav({ nodes, phone, whatsappNumber, businessName, quickLin
         type="button"
         aria-expanded={open}
         aria-controls="mobile-navigation"
+        aria-label={t("openMenu")}
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/30 bg-white/10 px-3 text-sm font-bold text-white transition-colors hover:bg-white/20 lg:hidden"
+        className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/30 bg-white/10 px-2.5 text-sm font-bold text-white transition-colors hover:bg-white/20 sm:px-3 lg:hidden"
       >
         <Menu className="h-4 w-4" aria-hidden="true" />
-        <span className="inline">{t("menu")}</span>
+        <span className="hidden whitespace-nowrap md:inline">{t("menu")}</span>
       </button>
 
       {open
@@ -375,19 +388,14 @@ export function MobileNav({ nodes, phone, whatsappNumber, businessName, quickLin
                 className="absolute inset-y-0 right-0 flex w-[min(94vw,380px)] flex-col bg-surface shadow-[var(--shadow-drawer)]"
               >
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-              <button
-                type="button"
-                onClick={close}
-                className="inline-flex min-h-12 items-center gap-2 text-base font-bold text-ink"
-              >
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                {t("back")}
-              </button>
+              <p className="min-w-0 truncate text-base font-bold text-ink">
+                {businessName || "Make My Home"}
+              </p>
               <button
                 ref={closeRef}
                 type="button"
                 onClick={close}
-                className="grid h-12 w-12 place-items-center rounded-sm text-ink-soft hover:bg-sand hover:text-ink"
+                className="grid h-11 w-11 place-items-center rounded-md text-ink-soft transition-colors hover:bg-sand hover:text-ink"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
                 <span className="sr-only">{t("closeMenu")}</span>
@@ -430,6 +438,14 @@ export function MobileNav({ nodes, phone, whatsappNumber, businessName, quickLin
                   <Phone className="h-5 w-5 text-primary-deep" aria-hidden="true" />
                   {t("navContact")}
                 </Link>
+                <Link
+                  href="/account"
+                  onClick={close}
+                  className="flex min-h-12 items-center gap-3 py-3 text-sm font-semibold text-ink"
+                >
+                  <UserRound className="h-5 w-5 text-primary-deep" aria-hidden="true" />
+                  {t("account")}
+                </Link>
               </div>
 
               {quickLinks && quickLinks.length > 0 ? (
@@ -467,7 +483,7 @@ export function MobileNav({ nodes, phone, whatsappNumber, businessName, quickLin
               </Link>
             </div>
 
-            <div className="border-t border-line bg-canvas p-4">
+            <div className="border-t border-line bg-canvas p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <p className="text-sm font-bold text-ink">{t("language")}</p>
                 <LanguageSwitch />

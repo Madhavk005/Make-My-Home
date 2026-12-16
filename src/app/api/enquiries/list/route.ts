@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
-import { getAdminSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("enquiries:read");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
   }
   const ip = getClientIp(request);
   if (!checkRateLimit(`admin:${ip}`, 60, 60_000)) {

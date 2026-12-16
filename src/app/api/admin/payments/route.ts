@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { loadAdminPayments } from "@/lib/quote-payments";
 import type { LocalPaymentStatus } from "@/lib/youpi";
@@ -17,8 +17,13 @@ const STATUSES: Array<LocalPaymentStatus | "all"> = [
 ];
 
 export async function GET(request: Request) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("payments:read");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
 
   const ip = getClientIp(request);
   if (!checkRateLimit(`admin:${ip}`, 60, 60_000)) {

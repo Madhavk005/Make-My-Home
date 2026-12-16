@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
+import { ENQUIRY_STATUSES, formatEnquiryStatus } from "@/lib/enquiry-core";
 import { pool } from "@/lib/db";
-import { getAdminSession } from "@/lib/admin-auth";
+import { createNotification } from "@/lib/notifications";
+import { getQuotationByEnquiryId } from "@/lib/quotations";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("enquiries:read");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
 
   const ip = getClientIp(request);
   if (!checkRateLimit(`admin:${ip}`, 60, 60_000)) {
@@ -44,15 +52,38 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (result.rowCount === 0) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
-    return NextResponse.json(result.rows[0]);
+
+    const attachments = await client
+      .query<{ id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string }>(
+        `SELECT id, file_name, mime_type, size_bytes, created_at
+           FROM enquiry_attachments
+          WHERE enquiry_id = $1
+          ORDER BY created_at ASC`,
+        [id],
+      )
+      .then((r) => r.rows)
+      .catch(() => []);
+
+    const quotation = await getQuotationByEnquiryId(id).catch(() => null);
+
+    return NextResponse.json({
+      ...result.rows[0],
+      attachments,
+      quotation,
+    });
   } finally {
     client.release();
   }
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireAdminPermissionApi("enquiries:write");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
 
   const ip = getClientIp(request);
   if (!checkRateLimit(`admin:${ip}`, 60, 60_000)) {
@@ -67,8 +98,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const allowed = ["new", "contacted", "quoted", "converted", "cancelled"];
-  if (body.status && !allowed.includes(body.status)) {
+  if (body.status && !ENQUIRY_STATUSES.includes(body.status as never)) {
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
   if (body.notes !== undefined && typeof body.notes !== "string") {
@@ -100,7 +130,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
            quote_approved_at = CASE WHEN $1 = 'quoted' THEN NOW() ELSE quote_approved_at END,
            updated_at = NOW()
        WHERE id = $5
-       RETURNING id, status, customer_note, admin_notes, quote_token`,
+       RETURNING id, reference, status, customer_note, admin_notes, quote_token, user_id, customer_id, customer_email`,
       [body.status ?? null, notes, body.quoteAmount ?? null, body.quoteReply?.trim().slice(0, 5000) ?? null, id],
     );
 
@@ -109,11 +139,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
+    const row = result.rows[0];
+
     await client.query(
       `INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, details)
        VALUES ($1, $2, $3, $4, $5)`,
       [
-        session.user.email ?? null,
+        auth.context.session.user.email ?? null,
         "update_enquiry",
         "enquiry",
         id,
@@ -122,7 +154,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     );
 
     await client.query("COMMIT");
-    return NextResponse.json(result.rows[0]);
+
+    if (body.status) {
+      await createNotification({
+        userId: row.user_id,
+        customerId: row.customer_id,
+        recipientEmail: row.customer_email,
+        eventType: "enquiry_status_updated",
+        title: `Enquiry ${row.reference}: ${formatEnquiryStatus(row.status)}`,
+        message: `Your enquiry ${row.reference} status has been updated to ${formatEnquiryStatus(row.status)}.`,
+        link: row.quote_token && row.status === "quoted" ? `/quote/${row.quote_token}` : "/account",
+      });
+    }
+
+    return NextResponse.json(row);
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Enquiry update failed:", error);

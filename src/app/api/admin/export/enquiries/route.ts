@@ -1,12 +1,22 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
-import { getAdminSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
-export async function GET() {
-  const session = await getAdminSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function GET(request: Request) {
+  const auth = await requireAdminPermissionApi("reports:export");
+  if (!auth.context) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
+      { status: auth.status },
+    );
+  }
+  const ip = getClientIp(request);
+  if (!checkRateLimit(`admin-export:${ip}`, 5, 60_000)) {
+    return NextResponse.json({ error: "Too many exports. Try again later." }, { status: 429 });
+  }
 
   const client = await pool.connect();
   try {

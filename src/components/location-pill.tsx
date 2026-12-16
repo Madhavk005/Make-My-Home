@@ -41,11 +41,12 @@ export function LocationPill({
   const area = serviceArea?.trim() || null;
 
   return (
-    <div ref={rootRef} className="relative hidden md:block">
+    <div ref={rootRef} className="relative hidden lg:block">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-haspopup="dialog"
         onClick={() => setOpen((value) => !value)}
         className="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-white/10"
       >

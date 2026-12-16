@@ -43,7 +43,7 @@ Create `.env.local` (never commit this file):
 | `ADMIN_EMAILS` | Comma-separated admin email allowlist | — | ✅ Production |
 | `ALLOW_PUBLIC_SIGNUP` | Public registration flag | `false` | ✅ Keep disabled |
 | `PAYMENTS_ENABLED` | Offer online payment on approved quotations | `true` | ⚠️ Optional |
-| `YOUPI_API_URL` | YOUPI checkout portal origin | `https://pay.example.com` | ✅ When payments on |
+| `YOUPI_API_URL` | YOUPI merchant API origin | Public HTTPS gateway origin | ✅ When payments on |
 | `YOUPI_MERCHANT_ID` | Merchant UUID from the YOUPI admin | — | ✅ When payments on |
 | `YOUPI_MERCHANT_API_KEY` | Server-only merchant API key | — | ✅ When payments on |
 | `YOUPI_WEBHOOK_SECRET` | Webhook signing secret | — | ✅ When payments on |

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   isQuoteToken,
+  isUuid,
   loadQuoteByToken,
   QuotePaymentError,
   startQuotePayment,
@@ -29,6 +30,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     return NextResponse.json({ error: "Quote not found." }, { status: 404 });
   }
 
+  // The amount always comes from the database schedule. The body may only
+  // choose which milestone is being paid.
+  let body: { scheduleId?: unknown } = {};
+  try {
+    body = (await request.json()) as { scheduleId?: unknown };
+  } catch {
+    body = {};
+  }
+
+  if (body.scheduleId !== undefined && typeof body.scheduleId !== "string") {
+    return NextResponse.json({ error: "Invalid payment milestone." }, { status: 400 });
+  }
+  if (typeof body.scheduleId === "string" && !isUuid(body.scheduleId)) {
+    return NextResponse.json({ error: "Invalid payment milestone." }, { status: 400 });
+  }
+
   const quote = await loadQuoteByToken(token);
   if (!quote) {
     return NextResponse.json({ error: "Quote not found." }, { status: 404 });
@@ -38,6 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     const payment = await startQuotePayment({
       quote,
       returnUrl: `${getSiteOrigin()}/quote/${token}`,
+      scheduleId: typeof body.scheduleId === "string" ? body.scheduleId : null,
     });
 
     return NextResponse.json(
@@ -45,6 +63,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         checkoutUrl: payment.checkoutUrl,
         paymentId: payment.paymentId,
         status: payment.status,
+        scheduleId: payment.scheduleId,
+        amountPaise: payment.amountPaise,
       },
       { status: 201 },
     );
