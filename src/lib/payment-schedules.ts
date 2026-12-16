@@ -244,6 +244,44 @@ export async function markSchedulePaid(client: PoolClient, scheduleId: string): 
   );
 }
 
+/**
+ * Reverses a milestone when the payment that settled it is fully refunded.
+ *
+ * The milestone becomes payable again (pending, or overdue when its due date
+ * has passed). It is only reversed when no other settled payment still covers
+ * it, so refunding one attempt cannot erase another valid receipt. A waived
+ * milestone is terminal and is never reopened.
+ *
+ * Returns true when the schedule was actually reversed.
+ */
+export async function reverseScheduleForRefund(
+  client: PoolClient,
+  input: { scheduleId: string; refundedPaymentId: string },
+): Promise<boolean> {
+  const result = await client.query<{ id: string }>(
+    `UPDATE payment_schedules s
+        SET status = CASE
+                       WHEN s.due_date IS NOT NULL AND s.due_date < CURRENT_DATE THEN 'overdue'
+                       ELSE 'pending'
+                     END,
+            paid_at = NULL,
+            updated_at = NOW()
+      WHERE s.id = $1
+        AND s.status = 'paid'
+        AND NOT EXISTS (
+          SELECT 1
+            FROM payments p
+           WHERE p.schedule_id = s.id
+             AND p.status = 'paid'
+             AND p.id <> $2
+        )
+      RETURNING s.id`,
+    [input.scheduleId, input.refundedPaymentId],
+  );
+
+  return Boolean(result.rowCount);
+}
+
 /** True when every milestone on the quotation is settled (or explicitly waived). */
 export async function allSchedulesSettled(
   client: PoolClient,

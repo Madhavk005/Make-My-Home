@@ -24,12 +24,29 @@ export async function ensureProjectForOrder(
   client: PoolClient,
   input: { orderId: string; actorEmail: string },
 ): Promise<string | null> {
-  const existing = await client.query<{ id: string }>(
-    `SELECT id FROM projects WHERE order_id = $1 LIMIT 1`,
+  const existing = await client.query<{ id: string; status: string }>(
+    `SELECT id, status FROM projects WHERE order_id = $1 LIMIT 1`,
     [input.orderId],
   );
   if (existing.rowCount) {
-    return existing.rows[0].id;
+    const project = existing.rows[0];
+    // A fully refunded order cancels its project. If the customer later pays a
+    // reopened milestone, the same project becomes active again instead of
+    // silently staying cancelled.
+    if (project.status === "cancelled") {
+      await client.query(
+        `UPDATE projects
+            SET status = 'order_confirmed', updated_at = NOW()
+          WHERE id = $1`,
+        [project.id],
+      );
+      await client.query(
+        `INSERT INTO project_status_history (project_id, from_status, to_status, note, changed_by)
+         VALUES ($1, 'cancelled', 'order_confirmed', 'Order re-confirmed after a later verified payment.', $2)`,
+        [project.id, input.actorEmail],
+      );
+    }
+    return project.id;
   }
 
   const info = await client.query<{
@@ -62,8 +79,22 @@ export async function ensureProjectForOrder(
     [input.orderId, row.enquiry_id, row.customer_id, row.user_id, title],
   );
 
-  const projectId = created.rows[0]?.id ?? null;
-  if (projectId) {
+  let projectId = created.rows[0]?.id ?? null;
+  if (!projectId) {
+    // A concurrent confirmation won the insert. Read the committed row so the
+    // caller can verify that a project really exists before committing money.
+    const raced = await client.query<{ id: string }>(
+      `SELECT id FROM projects WHERE order_id = $1 LIMIT 1`,
+      [input.orderId],
+    );
+    projectId = raced.rows[0]?.id ?? null;
+  }
+
+  if (!projectId) {
+    throw new Error("Could not create or find the project for this order.");
+  }
+
+  if (created.rowCount) {
     await client.query(
       `INSERT INTO project_status_history (project_id, from_status, to_status, note, changed_by)
        VALUES ($1, NULL, 'order_confirmed', 'Order confirmed upon verified payment.', $2)`,
@@ -72,6 +103,45 @@ export async function ensureProjectForOrder(
   }
 
   return projectId;
+}
+
+/**
+ * Cancels the project attached to an order whose last settled payment was fully
+ * refunded. A completed project is left untouched so a post-completion refund
+ * does not rewrite delivery history. Returns the cancelled project id, if any.
+ */
+export async function cancelProjectForRefundedOrder(
+  client: PoolClient,
+  input: { orderId: string; actorEmail: string; reason: string },
+): Promise<string | null> {
+  const found = await client.query<{ id: string; status: string }>(
+    `SELECT id, status
+       FROM projects
+      WHERE order_id = $1
+      FOR UPDATE`,
+    [input.orderId],
+  );
+  if (!found.rowCount) return null;
+
+  const project = found.rows[0];
+  if (project.status === "cancelled" || project.status === "completed") {
+    return null;
+  }
+
+  await client.query(
+    `UPDATE projects
+        SET status = 'cancelled', updated_at = NOW()
+      WHERE id = $1`,
+    [project.id],
+  );
+
+  await client.query(
+    `INSERT INTO project_status_history (project_id, from_status, to_status, note, changed_by)
+     VALUES ($1, $2, 'cancelled', $3, $4)`,
+    [project.id, project.status, input.reason, input.actorEmail],
+  );
+
+  return project.id;
 }
 
 export async function updateProjectStatus(input: {

@@ -83,3 +83,29 @@ export type ReconciliationStatus = "unreconciled" | "matched" | "discrepancy";
 export function isReconciliationStatus(value: unknown): value is ReconciliationStatus {
   return value === "unreconciled" || value === "matched" || value === "discrepancy";
 }
+
+/**
+ * A reconciled payment must point at evidence, not just an operator assertion.
+ * Marking a payment `matched` therefore requires a bank/statement reference,
+ * either supplied now or already recorded on the payment.
+ */
+export function validateReconciliation(input: {
+  reconciliationStatus: ReconciliationStatus;
+  bankReference?: string | null;
+  existingBankReference?: string | null;
+}): { ok: true } | { ok: false; error: string } {
+  if (input.reconciliationStatus !== "matched") {
+    return { ok: true };
+  }
+
+  const evidence =
+    input.bankReference?.trim() || input.existingBankReference?.trim() || "";
+  if (evidence.length < 3 || evidence.length > 200) {
+    return {
+      ok: false,
+      error: "A bank or statement reference is required to mark a payment matched.",
+    };
+  }
+
+  return { ok: true };
+}

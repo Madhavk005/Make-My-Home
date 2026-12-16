@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
 import {
   isReconciliationStatus,
+  validateReconciliation,
   validateRefundApproval,
   validateRefundRejection,
   validateRefundRequest,
@@ -11,6 +12,11 @@ import {
 } from "@/lib/finance-core";
 import { createNotification } from "@/lib/notifications";
 import { paiseToRupees } from "@/lib/payment-core";
+import {
+  allSchedulesSettled,
+  reverseScheduleForRefund,
+} from "@/lib/payment-schedules";
+import { cancelProjectForRefundedOrder } from "@/lib/projects";
 
 export type InvoiceRecord = {
   id: string;
@@ -100,6 +106,7 @@ export async function issueInvoiceForPayment(
        customer_name, customer_phone, customer_email, customer_location
      )
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     ON CONFLICT (payment_id) WHERE payment_id IS NOT NULL DO NOTHING
      RETURNING id`,
     [
       r.order_id,
@@ -119,7 +126,18 @@ export async function issueInvoiceForPayment(
     ],
   );
 
-  return inserted.rows[0]?.id ?? null;
+  if (inserted.rowCount) {
+    return inserted.rows[0].id;
+  }
+
+  // Another transaction issued the receipt between our first lookup and the
+  // insert. The unique index made one of the two inserts lose; return the row
+  // that won so both callers see the same document.
+  const raced = await client.query<{ id: string }>(
+    `SELECT id FROM invoices WHERE payment_id = $1 LIMIT 1`,
+    [input.paymentId],
+  );
+  return raced.rows[0]?.id ?? null;
 }
 
 export async function reconcilePayment(input: {
@@ -136,16 +154,33 @@ export async function reconcilePayment(input: {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const updated = await client.query(
+
+    const current = await client.query<{ bank_reference: string | null }>(
+      `SELECT bank_reference FROM payments WHERE id = $1 FOR UPDATE`,
+      [input.paymentId],
+    );
+    if (!current.rowCount) {
+      throw new Error("Payment not found.");
+    }
+
+    const validation = validateReconciliation({
+      reconciliationStatus: input.reconciliationStatus,
+      bankReference: input.bankReference,
+      existingBankReference: current.rows[0].bank_reference,
+    });
+    if (!validation.ok) {
+      throw new Error(validation.error);
+    }
+
+    await client.query(
       `UPDATE payments
           SET reconciliation_status = $2,
               bank_reference = COALESCE(NULLIF($3, ''), bank_reference),
               reconciliation_notes = COALESCE($4, reconciliation_notes),
-              reconciled_by = $5,
-              reconciled_at = NOW(),
+              reconciled_by = CASE WHEN $2 = 'unreconciled' THEN NULL ELSE $5 END,
+              reconciled_at = CASE WHEN $2 = 'unreconciled' THEN NULL ELSE NOW() END,
               updated_at = NOW()
-        WHERE id = $1
-        RETURNING id`,
+        WHERE id = $1`,
       [
         input.paymentId,
         input.reconciliationStatus,
@@ -154,9 +189,6 @@ export async function reconcilePayment(input: {
         input.actorEmail,
       ],
     );
-    if (!updated.rowCount) {
-      throw new Error("Payment not found.");
-    }
 
     await client.query(
       `INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, details)
@@ -313,6 +345,8 @@ export async function processPaymentRefund(input: {
     const paymentResult = await client.query<{
       id: string;
       order_id: string;
+      schedule_id: string | null;
+      enquiry_id: string;
       status: string;
       amount_paise: string | number;
       user_id: string | null;
@@ -320,7 +354,7 @@ export async function processPaymentRefund(input: {
       customer_email: string | null;
       reference: string;
     }>(
-      `SELECT p.id, p.order_id, p.status, p.amount_paise,
+      `SELECT p.id, p.order_id, p.schedule_id, o.enquiry_id, p.status, p.amount_paise,
               e.user_id, e.customer_id, e.customer_email, e.reference
          FROM payments p
          JOIN orders o ON o.id = p.order_id
@@ -385,19 +419,78 @@ export async function processPaymentRefund(input: {
       [payment.id],
     );
     fullyRefunded = Number(processedResult.rows[0]?.total ?? 0) >= Number(payment.amount_paise);
+
+    let scheduleReversed = false;
+    let projectCancelledId: string | null = null;
+    let orderStatusAfter: string | null = null;
+
     if (fullyRefunded) {
       await client.query(
         `UPDATE payments SET status = 'refunded', updated_at = NOW() WHERE id = $1`,
         [payment.id],
       );
-      await client.query(
-        `UPDATE orders SET status = 'refunded', updated_at = NOW()
-          WHERE id = $1
-            AND NOT EXISTS (
-              SELECT 1 FROM payments p2 WHERE p2.order_id = $1 AND p2.status = 'paid' AND p2.id <> $2
-            )`,
-        [payment.order_id, payment.id],
+
+      // A fully refunded milestone must stop looking paid to the customer and
+      // to the settlement invariant. Only reverse it when no other settled
+      // payment still covers the same milestone.
+      if (payment.schedule_id) {
+        scheduleReversed = await reverseScheduleForRefund(client, {
+          scheduleId: payment.schedule_id,
+          refundedPaymentId: payment.id,
+        });
+      }
+
+      const otherPaid = await client.query(
+        `SELECT 1 FROM payments
+          WHERE order_id = $1 AND status = 'paid'
+          LIMIT 1`,
+        [payment.order_id],
       );
+      const hasOtherPaidPayment = Boolean(otherPaid.rowCount);
+      const settled = await allSchedulesSettled(client, payment.enquiry_id);
+
+      if (!hasOtherPaidPayment) {
+        await client.query(
+          `UPDATE orders
+              SET status = 'refunded', updated_at = NOW()
+            WHERE id = $1 AND status <> 'refunded'`,
+          [payment.order_id],
+        );
+        orderStatusAfter = "refunded";
+
+        projectCancelledId = await cancelProjectForRefundedOrder(client, {
+          orderId: payment.order_id,
+          actorEmail: input.actorEmail,
+          reason: `Payment ${payment.reference} was fully refunded.`,
+        });
+      } else if (settled) {
+        await client.query(
+          `UPDATE orders
+              SET status = 'confirmed', updated_at = NOW()
+            WHERE id = $1 AND status = 'refunded'`,
+          [payment.order_id],
+        );
+        orderStatusAfter = "confirmed";
+      } else {
+        await client.query(
+          `UPDATE orders
+              SET status = 'processing', updated_at = NOW()
+            WHERE id = $1 AND status IN ('confirmed', 'refunded')`,
+          [payment.order_id],
+        );
+        orderStatusAfter = "processing";
+      }
+
+      // The quotation is no longer fully settled. Reopen it so the customer
+      // can see the outstanding milestone and pay it again if the shop agrees.
+      if (!settled || !hasOtherPaidPayment) {
+        await client.query(
+          `UPDATE enquiries
+              SET status = 'quoted', updated_at = NOW()
+            WHERE id = $1 AND status = 'converted'`,
+          [payment.enquiry_id],
+        );
+      }
     }
 
     await client.query(
@@ -413,6 +506,9 @@ export async function processPaymentRefund(input: {
           bankReference: input.bankReference?.trim() || null,
           gatewayRefundId: input.gatewayRefundId?.trim() || null,
           fullyRefunded,
+          scheduleReversed,
+          projectCancelledId,
+          orderStatusAfter,
         }),
       ],
     );

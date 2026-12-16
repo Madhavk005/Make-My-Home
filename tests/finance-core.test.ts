@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateRefundApproval, validateRefundRejection } from "../src/lib/finance-core";
+import {
+  validateReconciliation,
+  validateRefundApproval,
+  validateRefundRejection,
+} from "../src/lib/finance-core";
 
 test("refund processing requires a different operator and independent evidence", () => {
   assert.equal(
@@ -31,6 +35,38 @@ test("refund processing requires a different operator and independent evidence",
       requestedBy: "finance@example.com",
       approverEmail: "reviewer@example.com",
       bankReference: " UTR-123 ",
+    }).ok,
+    true,
+  );
+});
+
+test("marking a payment matched requires bank evidence", () => {
+  assert.equal(
+    validateReconciliation({
+      reconciliationStatus: "matched",
+      bankReference: null,
+      existingBankReference: null,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    validateReconciliation({
+      reconciliationStatus: "matched",
+      bankReference: "x",
+    }).ok,
+    false,
+  );
+  assert.equal(
+    validateReconciliation({
+      reconciliationStatus: "matched",
+      existingBankReference: "NEFT-123456",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    validateReconciliation({
+      reconciliationStatus: "unreconciled",
+      bankReference: null,
     }).ok,
     true,
   );

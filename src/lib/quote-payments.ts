@@ -671,11 +671,15 @@ export async function applyYoupiWebhook(
 
     const updated = await client.query(
       `UPDATE payments
-          SET status = CASE WHEN status = 'paid' THEN status ELSE $2 END,
+          SET status = CASE WHEN status IN ('paid', 'refunded') THEN status ELSE $2 END,
               utr = COALESCE(NULLIF($3, ''), utr),
               gateway_status = $4,
               settlement_state = COALESCE($5, settlement_state),
-              failure_reason = CASE WHEN $2 = 'failed' THEN $4 ELSE failure_reason END,
+              failure_reason = CASE
+                                 WHEN status IN ('paid', 'refunded') THEN failure_reason
+                                 WHEN $2 = 'failed' THEN $4
+                                 ELSE failure_reason
+                               END,
               raw_payload = $6,
               updated_at = NOW()
         WHERE id = $1
@@ -704,15 +708,35 @@ export async function applyYoupiWebhook(
   }
 }
 
+type SettlementResult = {
+  invoiceId: string;
+  projectId: string;
+  fullySettled: boolean;
+  notification: {
+    userId: string | null;
+    customerId: string | null;
+    customerEmail: string | null;
+    reference: string;
+    quoteToken: string | null;
+    amountPaise: number;
+  };
+};
+
 /**
  * Marks the milestone settled and advances the order/enquiry only when every
- * milestone is paid. Safe to call more than once.
+ * milestone is paid.
+ *
+ * Everything financial happens inside the caller's transaction: the schedule,
+ * order/enquiry state, receipt/invoice and project record either all commit or
+ * all roll back. A failure is never swallowed, so a customer cannot be marked
+ * paid without the documents and project that make that state usable. The
+ * function is safe to call more than once because each step is idempotent.
  */
 async function finalizeSettlement(
   client: PoolClient,
   paymentId: string,
   actorEmail: string,
-): Promise<void> {
+): Promise<SettlementResult> {
   const found = await client.query<{
     order_id: string;
     schedule_id: string | null;
@@ -732,7 +756,13 @@ async function finalizeSettlement(
       WHERE p.id = $1`,
     [paymentId],
   );
-  if (!found.rowCount) return;
+  if (!found.rowCount) {
+    throw new QuotePaymentError(
+      "Payment not found while settling.",
+      "PAYMENT_NOT_FOUND",
+      404,
+    );
+  }
 
   const {
     order_id: orderId,
@@ -768,29 +798,34 @@ async function finalizeSettlement(
     await client.query(
       `UPDATE orders SET status = 'processing', updated_at = NOW()
         WHERE id = $1
-          AND status = 'pending'`,
+          AND status IN ('pending', 'refunded', 'confirmed')`,
       [orderId],
+    );
+    await client.query(
+      `UPDATE enquiries SET status = 'quoted', updated_at = NOW()
+        WHERE id = $1 AND status = 'converted'`,
+      [enquiryId],
     );
   }
 
-  await client.query(
-    `UPDATE payments
-        SET reconciliation_status = CASE WHEN reconciliation_status = 'unreconciled' THEN 'matched' ELSE reconciliation_status END,
-            reconciled_by = COALESCE(reconciled_by, $2),
-            reconciled_at = COALESCE(reconciled_at, NOW())
-      WHERE id = $1`,
-    [paymentId, actorEmail],
-  );
-
-  await issueInvoiceForPayment(client, {
+  // Confirmation is a bank-verification decision. Reconciliation against a
+  // statement is a separate control and requires its own evidence, so it is not
+  // inferred here.
+  const invoiceId = await issueInvoiceForPayment(client, {
     paymentId,
     docType: settled ? "tax_invoice" : "receipt",
-  }).catch(() => null);
+  });
+  if (!invoiceId) {
+    throw new Error("Could not issue a receipt for the confirmed payment.");
+  }
 
-  await ensureProjectForOrder(client, {
+  const projectId = await ensureProjectForOrder(client, {
     orderId: String(orderId),
     actorEmail,
-  }).catch(() => null);
+  });
+  if (!projectId) {
+    throw new Error("Could not create the project for the confirmed order.");
+  }
 
   await client.query(
     `INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, details)
@@ -798,22 +833,29 @@ async function finalizeSettlement(
     [
       actorEmail,
       paymentId,
-      JSON.stringify({ scheduleId: scheduleId ?? null, enquiryId, fullySettled: settled }),
+      JSON.stringify({
+        scheduleId: scheduleId ?? null,
+        enquiryId,
+        invoiceId,
+        projectId,
+        fullySettled: settled,
+      }),
     ],
   );
 
-  // Schedule non-blocking notification outside critical SQL failure path
-  void createNotification({
-    userId,
-    customerId,
-    recipientEmail: customerEmail,
-    eventType: settled ? "order_confirmed" : "payment_successful",
-    title: settled
-      ? `Payment verified & order confirmed (${reference})`
-      : `Milestone payment verified (${reference})`,
-    message: `Payment of ₹${paiseToRupees(Number(amountPaise))} has been verified. Your receipt and project status are available in your dashboard.`,
-    link: quoteToken ? `/quote/${quoteToken}` : "/account",
-  });
+  return {
+    invoiceId,
+    projectId,
+    fullySettled: settled,
+    notification: {
+      userId,
+      customerId,
+      customerEmail,
+      reference,
+      quoteToken,
+      amountPaise: Number(amountPaise),
+    },
+  };
 }
 
 export type AdminPayment = QuotePaymentSummary & {
@@ -930,6 +972,7 @@ export async function confirmPayment(input: {
     throw new QuotePaymentError("Payment not found.", "NOT_FOUND", 404);
   }
 
+  let settlement: SettlementResult | null = null;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -987,7 +1030,7 @@ export async function confirmPayment(input: {
           WHERE id = $1`,
         [payment.id, input.actorEmail],
       );
-      await finalizeSettlement(client, String(payment.id), input.actorEmail);
+      settlement = await finalizeSettlement(client, String(payment.id), input.actorEmail);
     } else {
       await client.query(
         `UPDATE payments
@@ -1013,18 +1056,39 @@ export async function confirmPayment(input: {
           amount: payment.amount,
           utr: payment.utr,
           notes: input.notes ?? null,
+          invoiceId: settlement?.invoiceId ?? null,
+          projectId: settlement?.projectId ?? null,
+          fullySettled: settlement?.fullySettled ?? false,
         }),
       ],
     );
 
     await client.query("COMMIT");
-    return { status: input.decision === "verified" ? "paid" : "failed" };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+
+  if (settlement) {
+    const result = settlement;
+    void createNotification({
+      userId: result.notification.userId,
+      customerId: result.notification.customerId,
+      recipientEmail: result.notification.customerEmail,
+      eventType: result.fullySettled ? "order_confirmed" : "payment_successful",
+      title: result.fullySettled
+        ? `Payment verified & order confirmed (${result.notification.reference})`
+        : `Milestone payment verified (${result.notification.reference})`,
+      message: `Payment of ₹${paiseToRupees(result.notification.amountPaise)} has been verified. Your receipt and project status are available in your dashboard.`,
+      link: result.notification.quoteToken
+        ? `/quote/${result.notification.quoteToken}`
+        : "/account",
+    });
+  }
+
+  return { status: input.decision === "verified" ? "paid" : "failed" };
 }
 
 /** Kept for callers that need the rupee representation of a schedule amount. */
