@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminApiSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import {
   deleteCategory,
   setCategoryActive,
@@ -31,8 +31,8 @@ function parseInput(body: unknown): CategoryAdminInput | null {
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await getAdminApiSession();
-  if (!auth.session) {
+  const auth = await requireAdminPermissionApi("categories:write");
+  if (!auth.context) {
     return NextResponse.json(
       { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
       { status: auth.status },
@@ -61,7 +61,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       Object.keys(value).length === 1 &&
       typeof value.isActive === "boolean"
     ) {
-      const result = await setCategoryActive(id, value.isActive, auth.session.user.email);
+      const result = await setCategoryActive(id, value.isActive, auth.context.session.user.email);
       if (!result.ok) {
         return NextResponse.json({ error: result.errors[0] }, { status: result.status });
       }
@@ -73,7 +73,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Invalid category payload." }, { status: 400 });
     }
 
-    const result = await updateCategory(id, input, auth.session.user.email);
+    const result = await updateCategory(id, input, auth.context.session.user.email);
     if (!result.ok) {
       return NextResponse.json(
         { error: result.errors[0], errors: result.errors, fieldErrors: result.fieldErrors },
@@ -92,8 +92,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await getAdminApiSession();
-  if (!auth.session) {
+  const auth = await requireAdminPermissionApi("categories:write");
+  if (!auth.context) {
     return NextResponse.json(
       { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
       { status: auth.status },
@@ -108,7 +108,7 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    const result = await deleteCategory(id, auth.session.user.email);
+    const result = await deleteCategory(id, auth.context.session.user.email);
     if (!result.ok) {
       return NextResponse.json({ error: result.errors[0] }, { status: result.status });
     }

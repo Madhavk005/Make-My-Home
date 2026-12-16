@@ -179,5 +179,5 @@ export function resolvePublicSignUpSetting(input: {
   if (typeof input.dbOverride === "boolean") {
     return input.dbOverride;
   }
-  return false;
+  return true;
 }

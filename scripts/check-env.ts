@@ -1,4 +1,5 @@
 import { config as loadDotenv } from "dotenv";
+import path from "node:path";
 
 loadDotenv({ path: [".env.local", ".env"] });
 
@@ -56,11 +57,33 @@ if (production) {
     }
   }
 
-  if (process.env.ALLOW_PUBLIC_SIGNUP === "true") {
-    errors.push("Public sign-up must remain disabled for production.");
+  if (!process.env.RESEND_API_KEY?.trim()) {
+    errors.push("RESEND_API_KEY is required for password reset and email verification.");
+  }
+  if (!process.env.EMAIL_FROM?.trim()) {
+    errors.push("EMAIL_FROM must be a verified sender address for account email.");
+  }
+  if (
+    process.env.ALLOW_PUBLIC_SIGNUP === "true" &&
+    (!process.env.RESEND_API_KEY?.trim() || !process.env.EMAIL_FROM?.trim())
+  ) {
+    errors.push("Public sign-up requires configured email verification delivery.");
   }
   if (process.env.ALLOW_DEMO_DATA === "true") {
     errors.push("Demo data cannot be enabled in production.");
+  }
+  if (process.env.VERCEL === "1" || process.env.VERCEL_ENV) {
+    errors.push("Local attachment storage requires a persistent-disk host; Vercel serverless storage is ephemeral.");
+  }
+  const uploadDir = process.env.MMH_UPLOAD_DIR?.trim();
+  if (!uploadDir || !path.isAbsolute(uploadDir)) {
+    errors.push("Set MMH_UPLOAD_DIR to an absolute path on a persistent disk in production.");
+  } else {
+    const publicDir = path.resolve(process.cwd(), "public");
+    const relative = path.relative(publicDir, path.resolve(uploadDir));
+    if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) {
+      errors.push("MMH_UPLOAD_DIR must be outside the public directory.");
+    }
   }
   if (!process.env.SANITY_REVALIDATE_SECRET?.trim()) {
     warnings.push(

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminApiSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import {
   createCategory,
   getAdminCategoryTree,
@@ -30,8 +30,8 @@ function parseInput(body: unknown): CategoryAdminInput | null {
 }
 
 export async function GET(request: Request) {
-  const auth = await getAdminApiSession();
-  if (!auth.session) {
+  const auth = await requireAdminPermissionApi("categories:write");
+  if (!auth.context) {
     return NextResponse.json(
       { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
       { status: auth.status },
@@ -53,8 +53,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await getAdminApiSession();
-  if (!auth.session) {
+  const auth = await requireAdminPermissionApi("categories:write");
+  if (!auth.context) {
     return NextResponse.json(
       { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
       { status: auth.status },
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await createCategory(input, auth.session.user.email);
+    const result = await createCategory(input, auth.context.session.user.email);
     if (!result.ok) {
       return NextResponse.json(
         { error: result.errors[0], errors: result.errors, fieldErrors: result.fieldErrors },

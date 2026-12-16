@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { hasVerifiedEmail } from "@/lib/auth-core";
 import { isQuoteToken } from "@/lib/quote-payments";
 import { QuotationError, recordQuotationCustomerDecision } from "@/lib/quotations";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -40,14 +41,15 @@ export async function POST(
   }
 
   const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
+  const verifiedUser = hasVerifiedEmail(session?.user) ? session!.user : null;
 
   try {
     const result = await recordQuotationCustomerDecision({
       token,
       decision: body.decision,
       note: typeof body.note === "string" ? body.note : null,
-      userId: session?.user?.id ?? null,
-      userEmail: session?.user?.email ?? null,
+      userId: verifiedUser?.id ?? null,
+      userEmail: verifiedUser?.email ?? null,
     });
 
     return NextResponse.json({ success: true, ...result });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminApiSession } from "@/lib/admin-auth";
+import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import { getAdminCategoryTree } from "@/lib/admin-categories";
 import { getCatalogue } from "@/lib/catalogue";
 import { toNavNodes } from "@/lib/nav";
@@ -10,8 +10,8 @@ export async function GET(request: Request) {
   const includeInactive = new URL(request.url).searchParams.get("includeInactive") === "1";
 
   if (includeInactive) {
-    const auth = await getAdminApiSession();
-    if (!auth.session) {
+    const auth = await requireAdminPermissionApi("categories:write");
+    if (!auth.context) {
       return NextResponse.json(
         { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
         { status: auth.status },

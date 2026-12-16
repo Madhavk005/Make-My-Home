@@ -1,6 +1,7 @@
 import "server-only";
 
 import { pool } from "@/lib/db";
+import { sendOptionalEmail } from "@/lib/email";
 
 export type NotificationInput = {
   userId?: string | null;
@@ -12,38 +13,6 @@ export type NotificationInput = {
   link?: string | null;
   metadata?: Record<string, unknown>;
 };
-
-async function sendEmailIfConfigured(input: {
-  to: string;
-  subject: string;
-  text: string;
-}): Promise<"sent" | "failed" | "skipped"> {
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const fromEmail = process.env.EMAIL_FROM?.trim() || "Make My Home <no-reply@makemyhome.shop>";
-  if (!resendKey) {
-    return "skipped";
-  }
-
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [input.to],
-        subject: input.subject,
-        text: input.text,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    return response.ok ? "sent" : "failed";
-  } catch {
-    return "failed";
-  }
-}
 
 /**
  * Records an in-app notification in PostgreSQL and dispatches an email if a
@@ -76,7 +45,7 @@ export async function createNotification(input: NotificationInput): Promise<void
     }
 
     const emailStatus = resolvedEmail
-      ? await sendEmailIfConfigured({
+      ? await sendOptionalEmail({
           to: resolvedEmail,
           subject: input.title,
           text: input.link

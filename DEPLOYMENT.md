@@ -1,5 +1,31 @@
 # Deployment
 
+## Attachment storage constraint
+
+Enquiry attachments are stored on local disk under `MMH_UPLOAD_DIR`, outside
+`public`. Production uploads require an absolute path on a persistent mounted
+disk. Vercel/serverless deployments have ephemeral writable filesystems, so the
+application deliberately rejects new attachment uploads there. Existing
+legacy attachments stored in PostgreSQL remain readable. Do not set this path
+to `/tmp`, `.next`, or any directory under `public` and treat it as durable.
+
+Before enabling attachment uploads, deploy to a host with a persistent volume,
+mount it, set `MMH_UPLOAD_DIR`, and run `npm run env:check -- --production`.
+Back up the volume alongside PostgreSQL and test restore of both.
+
+Run the attachment reconciler periodically (for example hourly via cron) on
+that host. It is a dry run by default; pass `--apply` to clean up:
+
+```bash
+npm run attachments:cleanup
+npm run attachments:cleanup -- --apply --min-age-minutes=60
+```
+
+It restores staged-delete files when the database row still exists, removes
+staged leftovers whose row is gone, deletes unreferenced attachment files older
+than the grace period, and leaves recent in-flight files and unknown files
+untouched.
+
 ## Production domain
 
 The public storefront is **https://makemyhome.shop**. Use that exact HTTPS origin
@@ -26,7 +52,8 @@ Configure these values in the hosting provider. Do not commit secrets.
 - BETTER_AUTH_URL: `https://makemyhome.shop`; use the same public origin as the storefront.
 - BETTER_AUTH_SECRET: unique random secret with at least 32 characters.
 - ADMIN_EMAILS: comma-separated list of approved administrator email addresses.
-- ALLOW_PUBLIC_SIGNUP: false. Public registration is disabled by default.
+- ALLOW_PUBLIC_SIGNUP: true by default so customers create their own accounts. Set false only to pause self-registration; this never grants admin roles.
+- RESEND_API_KEY and EMAIL_FROM: required for email verification and password resets. EMAIL_FROM must be verified in Resend.
 - NEXT_PUBLIC_SANITY_PROJECT_ID and NEXT_PUBLIC_SANITY_DATASET: the project and published dataset used by the catalogue.
 - NEXT_PUBLIC_SANITY_API_VERSION: API version used by this app.
 - SANITY_API_WRITE_TOKEN: optional server-side Editor token used only by CSV imports and the demo seed. The live website and Studio do not need it. Never prefix it with NEXT_PUBLIC_.
@@ -47,7 +74,7 @@ Run npm run env:check -- --production before release. Preview deployments use VE
 2. In Supabase, use Connect to copy the transaction-pooler URL for Vercel and set it as DATABASE_URL. Keep SSL enabled.
 3. Set DIRECT_URL to the session-pooler URL (port 5432) for Prisma CLI operations. The custom SQL migration runner also uses DIRECT_URL unless DATABASE_MIGRATION_URL is set.
 4. Run npm run db:migrate. The runner applies all files in database/migrations in order and records each applied migration.
-5. Confirm `schema_migrations` includes migrations 001 through 013. Migrations 008 and 009 add `payment_schedules` and per-stage payment authorisation; 010 adds RBAC and user links; 011 adds services and enquiry fields; 012 adds quotations, invoices and refunds; 013 adds projects and notifications. The files are tracked in Git; deploy the commit that contains them before running the migration.
+5. Confirm `schema_migrations` includes migrations 001 through 014. Migrations 008 and 009 add `payment_schedules` and per-stage payment authorisation; 010 adds RBAC and user links; 011 adds services and enquiry fields; 012 adds quotations, invoices and refunds; 013 adds projects and notifications; 014 enables default self-service customer registration. The files are tracked in Git; deploy the commit that contains them before running the migration.
 
 Do not run only 001_create_enquiries.sql: Better Auth, audit logs, admin enquiry notes, quotes and online payments also require their migrations.
 
@@ -63,8 +90,9 @@ See [SANITY_CMS.md](./SANITY_CMS.md) for the complete CORS, token and webhook ch
 
 ## Authentication and contact setup
 
-- Keep public sign-up disabled. Add at least one approved email to ADMIN_EMAILS.
-- Create the approved admin account through the secured admin provisioning process; never enable public sign-up for account creation.
+- Keep `ALLOW_PUBLIC_SIGNUP=true` (the default) so customers can create their own accounts. Set it to `false` only to pause self-registration. Admin allowlist addresses are blocked from public registration and must be securely provisioned.
+- Configure `RESEND_API_KEY` and a verified `EMAIL_FROM` before account verification or password reset is enabled.
+- Create the approved admin account through the secured admin provisioning process. Public sign-up is for customer accounts only; allowlisted admin addresses are rejected by the public sign-up API.
 - Verify sign-in and sign-out on the production origin.
 - Test the WhatsApp link with the business number from a real phone.
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { shouldRequireEmailVerification } from "./auth-core";
 
 const DEFAULT_FROM = "Make My Home <no-reply@makemyhome.shop>";
 
@@ -6,6 +7,18 @@ export function isEmailDeliveryConfigured(): boolean {
   const from = process.env.EMAIL_FROM?.trim() ||
     (process.env.NODE_ENV === "production" ? "" : DEFAULT_FROM);
   return Boolean(process.env.RESEND_API_KEY?.trim() && from);
+}
+
+/**
+ * Production always verifies account emails and `check-env` requires Resend.
+ * Local development can create an account without Resend when delivery is not
+ * configured, so self-service registration works offline.
+ */
+export function isEmailVerificationRequired(): boolean {
+  return shouldRequireEmailVerification({
+    isProduction: process.env.NODE_ENV === "production",
+    emailDeliveryConfigured: isEmailDeliveryConfigured(),
+  });
 }
 
 export async function sendTransactionalEmail(input: {

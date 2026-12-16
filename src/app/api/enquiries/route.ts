@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { PoolClient } from "pg";
 import { auth } from "@/lib/auth";
+import { hasVerifiedEmail } from "@/lib/auth-core";
 import { pool } from "@/lib/db";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getProductBySlug } from "@/lib/catalogue";
 import { validateAttachments } from "@/lib/enquiry-core";
+import { AttachmentStorageError, removeLocalAttachment, storeLocalAttachment } from "@/lib/local-attachment-storage";
 import { createNotification } from "@/lib/notifications";
 
 export const runtime = "nodejs";
@@ -26,27 +29,106 @@ type EnquiryItemInput = {
   imageUrl?: string | null;
 };
 
+type EnquiryRequestBody = {
+  [key: string]: unknown;
+  customer?: Record<string, unknown> | null;
+  items?: unknown;
+  attachments?: unknown;
+};
+
+class RequestBodyError extends Error {
+  constructor(readonly httpStatus: 400 | 413, message: string) {
+    super(message);
+  }
+}
+
+async function readBoundedJson(request: Request, maxBytes: number): Promise<EnquiryRequestBody> {
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (declaredLength > maxBytes) throw new RequestBodyError(413, "Request body too large.");
+  if (!request.body) throw new RequestBodyError(400, "Invalid JSON payload.");
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new RequestBodyError(413, "Request body too large.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new RequestBodyError(400, "Invalid JSON payload.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RequestBodyError(400, "Expected a JSON object.");
+  }
+  return parsed as EnquiryRequestBody;
+}
+
+type PreparedEnquiryItem = {
+  productId: string | null;
+  slug: string | null;
+  productName: string;
+  brand: string | null;
+  sku: string | null;
+  variantLabel: string | null;
+  attributes: string;
+  price: number | null;
+  priceStatus: string | null;
+  availability: string | null;
+  quantity: number;
+  unit: string;
+  notes: string | null;
+  imageUrl: string | null;
+};
+
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
   if (!checkRateLimit(`enquiry:${ip}`, 10, 60_000)) {
     return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > 14_000_000) {
-    return NextResponse.json({ error: "Request body too large." }, { status: 413 });
+  let body: EnquiryRequestBody;
+  try {
+    body = await readBoundedJson(request, 14_000_000);
+  } catch (error) {
+    const status = error instanceof RequestBodyError ? error.httpStatus : 400;
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Invalid JSON payload." },
+      { status },
+    );
   }
 
   const session = await auth.api
     .getSession({ headers: request.headers })
     .catch(() => null);
-  const authenticatedUserId = session?.user?.id ?? null;
+  const verifiedUser = hasVerifiedEmail(session?.user) ? session!.user : null;
+  const authenticatedUserId = verifiedUser?.id ?? null;
 
-  const client = await pool.connect();
+  let client: PoolClient | null = null;
+  const storedAttachmentKeys: string[] = [];
+  let committed = false;
 
   try {
-    const body = await request.json();
-
     if (body?.website) {
       return NextResponse.json({ error: "Spam detected." }, { status: 400 });
     }
@@ -103,6 +185,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (location.length < 2 || location.length > 300) {
+      return NextResponse.json(
+        { error: "Please enter the delivery location." },
+        { status: 400 },
+      );
+    }
+
     if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200)) {
       return NextResponse.json(
         { error: "Please enter a valid email address." },
@@ -144,6 +233,77 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: attachmentCheck.error }, { status: 400 });
     }
 
+    // Resolve catalogue data and store files before opening the DB transaction
+    // so slow Sanity calls and disk I/O never hold a PostgreSQL transaction open.
+    const preparedItems: PreparedEnquiryItem[] = await Promise.all(
+      items.map(async (item) => {
+        // Treat browser-submitted prices as untrusted: prefer server-side catalogue data.
+        let resolvedName = item.name.trim();
+        let resolvedBrand = item.brand ?? null;
+        let resolvedSku = item.sku ?? null;
+        let resolvedPrice: number | null = null;
+        let resolvedPriceStatus = item.priceStatus ?? null;
+        let resolvedAvailability = item.availability ?? null;
+
+        if (item.slug) {
+          const product = await getProductBySlug(item.slug);
+          if (product) {
+            resolvedName = product.name;
+            resolvedBrand = product.brand?.name ?? resolvedBrand;
+            resolvedSku = product.sku ?? resolvedSku;
+            resolvedPrice = typeof product.price === "number" ? product.price : null;
+            resolvedPriceStatus = product.priceStatus ?? resolvedPriceStatus;
+            resolvedAvailability = product.availability ?? resolvedAvailability;
+          }
+        }
+
+        const rawPrice = resolvedPrice !== null ? resolvedPrice : item.price;
+        const price =
+          rawPrice === null || rawPrice === undefined || rawPrice === ""
+            ? null
+            : Number(rawPrice);
+
+        if (price !== null && (!Number.isFinite(price) || price < 0)) {
+          throw new Error("Invalid product price.");
+        }
+
+        return {
+          productId: item.productId ?? null,
+          slug: item.slug ?? null,
+          productName: resolvedName,
+          brand: resolvedBrand,
+          sku: resolvedSku,
+          variantLabel: item.variantLabel ?? null,
+          attributes: JSON.stringify(item.attributes ?? {}),
+          price,
+          priceStatus: resolvedPriceStatus,
+          availability: resolvedAvailability,
+          quantity: Number(item.quantity),
+          unit: item.unit ?? "piece",
+          notes: item.notes ?? null,
+          imageUrl: item.imageUrl ?? null,
+        };
+      }),
+    );
+
+    const preparedAttachments: Array<{
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      storageKey: string;
+    }> = [];
+    for (const attachment of attachmentCheck.attachments) {
+      const stored = await storeLocalAttachment(attachment);
+      storedAttachmentKeys.push(stored.storageKey);
+      preparedAttachments.push({
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.sizeBytes,
+        storageKey: stored.storageKey,
+      });
+    }
+
+    client = await pool.connect();
     await client.query("BEGIN");
 
     const customerResult = await client.query(
@@ -151,13 +311,26 @@ export async function POST(request: NextRequest) {
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (phone)
        DO UPDATE SET
-         name = EXCLUDED.name,
-         email = COALESCE(EXCLUDED.email, customers.email),
-         location = COALESCE(EXCLUDED.location, customers.location),
-         user_id = COALESCE(customers.user_id, EXCLUDED.user_id),
+         user_id = COALESCE(
+           customers.user_id,
+           CASE
+             WHEN $5::text IS NOT NULL
+              AND customers.email IS NOT NULL
+              AND LOWER(customers.email) = LOWER($6)
+             THEN $5
+             ELSE NULL
+           END
+         ),
          updated_at = NOW()
        RETURNING id`,
-      [name, phone, email || null, location || null, authenticatedUserId],
+      [
+        name,
+        phone,
+        email || null,
+        location || null,
+        authenticatedUserId,
+        verifiedUser?.email?.trim().toLowerCase() ?? null,
+      ],
     );
 
     const customerId = customerResult.rows[0].id as string;
@@ -211,37 +384,7 @@ export async function POST(request: NextRequest) {
 
     const enquiry = enquiryResult.rows[0];
 
-    for (const item of items) {
-      // Treat browser-submitted prices as untrusted: prefer server-side catalogue data.
-      let resolvedName = item.name.trim();
-      let resolvedBrand = item.brand ?? null;
-      let resolvedSku = item.sku ?? null;
-      let resolvedPrice: number | null = null;
-      let resolvedPriceStatus = item.priceStatus ?? null;
-      let resolvedAvailability = item.availability ?? null;
-
-      if (item.slug) {
-        const product = await getProductBySlug(item.slug);
-        if (product) {
-          resolvedName = product.name;
-          resolvedBrand = product.brand?.name ?? resolvedBrand;
-          resolvedSku = product.sku ?? resolvedSku;
-          resolvedPrice = typeof product.price === "number" ? product.price : null;
-          resolvedPriceStatus = product.priceStatus ?? resolvedPriceStatus;
-          resolvedAvailability = product.availability ?? resolvedAvailability;
-        }
-      }
-
-      const rawPrice = resolvedPrice !== null ? resolvedPrice : item.price;
-      const price =
-        rawPrice === null || rawPrice === undefined || rawPrice === ""
-          ? null
-          : Number(rawPrice);
-
-      if (price !== null && (!Number.isFinite(price) || price < 0)) {
-        throw new Error("Invalid product price.");
-      }
-
+    for (const item of preparedItems) {
       await client.query(
         `INSERT INTO enquiry_items (
           enquiry_id,
@@ -266,39 +409,40 @@ export async function POST(request: NextRequest) {
         )`,
         [
           enquiry.id,
-          item.productId ?? null,
-          item.slug ?? null,
-          resolvedName,
-          resolvedBrand,
-          resolvedSku,
-          item.variantLabel ?? null,
-          JSON.stringify(item.attributes ?? {}),
-          price,
-          resolvedPriceStatus,
-          resolvedAvailability,
-          Number(item.quantity),
-          item.unit ?? "piece",
-          item.notes ?? null,
-          item.imageUrl ?? null,
+          item.productId,
+          item.slug,
+          item.productName,
+          item.brand,
+          item.sku,
+          item.variantLabel,
+          item.attributes,
+          item.price,
+          item.priceStatus,
+          item.availability,
+          item.quantity,
+          item.unit,
+          item.notes,
+          item.imageUrl,
         ],
       );
     }
 
-    for (const attachment of attachmentCheck.attachments) {
+    for (const attachment of preparedAttachments) {
       await client.query(
-        `INSERT INTO enquiry_attachments (enquiry_id, file_name, mime_type, size_bytes, data_base64)
-         VALUES ($1, $2, $3, $4, $5)`,
+        `INSERT INTO enquiry_attachments (enquiry_id, file_name, mime_type, size_bytes, storage_url, data_base64)
+         VALUES ($1, $2, $3, $4, $5, NULL)`,
         [
           enquiry.id,
           attachment.fileName,
           attachment.mimeType,
           attachment.sizeBytes,
-          attachment.dataBase64,
+          attachment.storageKey,
         ],
       );
     }
 
     await client.query("COMMIT");
+    committed = true;
 
     await createNotification({
       userId: authenticatedUserId,
@@ -320,7 +464,20 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
+    if (client) await client.query("ROLLBACK").catch(() => undefined);
+    if (!committed) {
+      await Promise.all(
+        storedAttachmentKeys.map((storageKey) =>
+          removeLocalAttachment(storageKey).catch((cleanupError) => {
+            console.error("Attachment cleanup failed:", cleanupError);
+          }),
+        ),
+      );
+    }
+
+    if (error instanceof AttachmentStorageError) {
+      return NextResponse.json({ error: error.message }, { status: error.httpStatus });
+    }
 
     console.error("Enquiry creation failed:", error);
 
@@ -329,6 +486,6 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   } finally {
-    client.release();
+    client?.release();
   }
 }

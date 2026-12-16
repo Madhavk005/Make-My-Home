@@ -3,10 +3,12 @@ import { PageHeader } from "@/components/admin/page-header";
 import { CategoryManager } from "@/components/admin/category-manager";
 import { getAdminCategoryTree } from "@/lib/admin-categories";
 import { isSanityWriteConfigured } from "@/lib/sanity-write";
+import { requireAdminPermission } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminCategoriesPage() {
+  await requireAdminPermission("categories:write");
   const { categories } = await getAdminCategoryTree();
   const writesEnabled = isSanityWriteConfigured;
 

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { getAdminAuthContext, hasPermission } from "@/lib/admin-auth";
 import { auth } from "@/lib/auth";
-import { hasVerifiedEmail } from "@/lib/auth-core";
+import { isVerifiedEnquiryOwner } from "@/lib/enquiry-attachment-access-core";
 import { getSiteSettings } from "@/lib/catalogue";
 import { pool } from "@/lib/db";
 import { loadInvoiceById } from "@/lib/finance";
@@ -57,17 +57,22 @@ export default async function InvoicePage({
     if (tokenMatch) isAuthorized = true;
   }
 
-  if (
-    !isAuthorized &&
-    userSession?.user &&
-    hasVerifiedEmail(userSession.user)
-  ) {
+  if (!isAuthorized && userSession?.user) {
     const ownerMatch = await pool
-      .query(
-        `SELECT 1 FROM enquiries WHERE id = $1 AND (user_id = $2 OR LOWER(customer_email) = $3) LIMIT 1`,
-        [invoice.enquiryId, userSession.user.id, userSession.user.email.toLowerCase()],
+      .query<{ user_id: string | null; customer_email: string | null }>(
+        `SELECT user_id, customer_email FROM enquiries WHERE id = $1 LIMIT 1`,
+        [invoice.enquiryId],
       )
-      .then((r) => Boolean(r.rowCount))
+      .then((r) => Boolean(
+        r.rowCount && isVerifiedEnquiryOwner(
+          { userId: r.rows[0].user_id, customerEmail: r.rows[0].customer_email },
+          {
+            id: userSession.user.id,
+            email: userSession.user.email,
+            emailVerified: userSession.user.emailVerified,
+          },
+        ),
+      ))
       .catch(() => false);
     if (ownerMatch) isAuthorized = true;
   }

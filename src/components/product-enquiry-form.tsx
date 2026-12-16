@@ -30,7 +30,9 @@ export function ProductEnquiryForm({ whatsappNumber, businessName, categories }:
   const [status, setStatus] = useState<"idle" | "error" | "submitting" | "saved">("idle");
   const [error, setError] = useState("");
   const [reference, setReference] = useState<string | null>(null);
-  const [errorField, setErrorField] = useState<"name" | "phone" | "product" | "quantity" | null>(null);
+  const [errorField, setErrorField] = useState<
+    "name" | "phone" | "location" | "product" | "quantity" | null
+  >(null);
 
   const categoryName =
     categories.find((category) => category.id === categoryId)?.name ?? "";
@@ -51,6 +53,12 @@ export function ProductEnquiryForm({ whatsappNumber, businessName, categories }:
       setStatus("error");
       setErrorField("phone");
       setError(hi ? "कृपया सही मोबाइल नंबर लिखें।" : "Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (deliveryLocation.trim().length < 2) {
+      setStatus("error");
+      setErrorField("location");
+      setError(hi ? "कृपया डिलीवरी स्थान भरें।" : "Please enter the delivery location.");
       return;
     }
     if (!productName.trim()) {
@@ -78,7 +86,7 @@ export function ProductEnquiryForm({ whatsappNumber, businessName, categories }:
           customer: {
             name: customerName.trim(),
             phone: digits,
-            location: deliveryLocation.trim() || null,
+            location: deliveryLocation.trim(),
           },
           categorySlug: categoryName || undefined,
           customerNote: requirements.trim() || null,
@@ -216,13 +224,18 @@ export function ProductEnquiryForm({ whatsappNumber, businessName, categories }:
         </div>
         <div>
           <label htmlFor="enquiry-customer-location" className="mb-1.5 block text-sm font-semibold text-ink">
-            {hi ? "शहर / साइट पता" : "City / site location"}
+            {hi ? "शहर / डिलीवरी स्थान" : "City / delivery location"}{" "}
+            <span className="text-danger">*</span>
           </label>
           <input
             id="enquiry-customer-location"
             value={deliveryLocation}
             onChange={(event) => setDeliveryLocation(event.target.value)}
-            placeholder={hi ? "जैसे: गुरुग्राम" : "e.g. Gurugram"}
+            placeholder={hi ? "जैसे: गुरुग्राम, सेक्टर 45" : "e.g. Gurugram, Sector 45"}
+            autoComplete="street-address"
+            required
+            aria-required="true"
+            aria-invalid={errorField === "location" || undefined}
             className={inputClass}
           />
         </div>

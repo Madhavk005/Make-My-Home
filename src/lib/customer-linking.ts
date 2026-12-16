@@ -9,39 +9,35 @@ import { pool } from "@/lib/db";
 export async function linkUserToCustomerAndEnquiries(input: {
   userId: string;
   email: string;
-  name?: string | null;
-  phone?: string | null;
+  emailVerified: boolean;
 }): Promise<void> {
   const email = input.email.trim().toLowerCase();
-  if (!email) return;
-
+  const client = await pool.connect();
   try {
-    // Link any enquiries with matching email that don't yet have a user_id.
-    await pool.query(
-      `UPDATE enquiries
-          SET user_id = $1,
-              updated_at = NOW()
-        WHERE user_id IS NULL
-          AND LOWER(customer_email) = $2`,
-      [input.userId, email],
-    );
+    await client.query("BEGIN");
 
-    // Link existing customer rows matched by email or phone.
-    await pool.query(
-      `UPDATE customers
-          SET user_id = $1,
-              email = COALESCE(email, $2),
-              updated_at = NOW()
-        WHERE user_id IS NULL
-          AND (
-            LOWER(email) = $2
-            OR ($3::text IS NOT NULL AND phone = $3)
-          )`,
-      [input.userId, email, input.phone?.replace(/\D/g, "") || null],
-    );
+    if (input.emailVerified && email) {
+      await client.query(
+        `UPDATE enquiries
+            SET user_id = $1,
+                updated_at = NOW()
+          WHERE user_id IS NULL
+            AND LOWER(customer_email) = $2`,
+        [input.userId, email],
+      );
+
+      await client.query(
+        `UPDATE customers
+            SET user_id = $1,
+                updated_at = NOW()
+          WHERE user_id IS NULL
+            AND LOWER(email) = $2`,
+        [input.userId, email],
+      );
+    }
 
     // Assign default 'customer' role if the user has no role rows yet.
-    await pool.query(
+    await client.query(
       `INSERT INTO user_roles (user_id, role_id, assigned_by)
        SELECT $1, r.id, 'system:registration'
          FROM roles r
@@ -52,8 +48,13 @@ export async function linkUserToCustomerAndEnquiries(input: {
        ON CONFLICT (user_id, role_id) DO NOTHING`,
       [input.userId],
     );
+
+    await client.query("COMMIT");
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
     // Keep registration / sign-in resilient even if a migration hasn't run yet.
     console.warn("Customer linking skipped:", error instanceof Error ? error.message : error);
+  } finally {
+    client.release();
   }
 }

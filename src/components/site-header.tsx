@@ -11,6 +11,7 @@ import { AccountControls } from "./account-controls";
 import { CompareLink } from "./compare-link";
 import { DesktopNav, MobileNav } from "./site-nav";
 import { EnquiryLink } from "./enquiry-link";
+import { HeaderSearch } from "./header-search";
 import { LanguageSwitch } from "./language-switch";
 import { LocationPill } from "./location-pill";
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -53,7 +54,7 @@ function BrandMark({
         <span className="block truncate text-[1.05rem] font-extrabold leading-none tracking-[-0.01em] text-white sm:text-[1.3rem]">
           {name}
         </span>
-        <span className="mt-0.5 block truncate text-[11px] font-bold uppercase tracking-[0.14em] text-white/75 sm:text-[11px]">
+        <span className="mt-0.5 hidden truncate text-[11px] font-bold uppercase tracking-[0.14em] text-white/75 sm:block">
           {tagline}
         </span>
       </span>
@@ -102,15 +103,18 @@ export async function SiteHeader() {
                 {hi ? "सीधे दुकान से · UPI भुगतान उपलब्ध" : "Direct from the shop · UPI payment available"}
               </span>
             </div>
-            {phone ? (
-              <a
-                href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap font-bold text-white transition-colors hover:text-accent"
-              >
-                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                {phone}
-              </a>
-            ) : null}
+            <div className="flex items-center gap-3">
+              <LanguageSwitch tone="dark" compact />
+              {phone ? (
+                <a
+                  href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                  className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap font-bold text-white transition-colors hover:text-accent"
+                >
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  {phone}
+                </a>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -121,9 +125,7 @@ export async function SiteHeader() {
 
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
               <LocationPill serviceArea={serviceArea} hi={hi} />
-              <div className="hidden items-center gap-2 sm:flex">
-                <LanguageSwitch tone="dark" />
-              </div>
+              <HeaderSearch />
               <CompareLink />
               <EnquiryLink />
               <AccountControls />
@@ -139,7 +141,7 @@ export async function SiteHeader() {
         </div>
 
         {/* Category navigation row */}
-        <div className="hidden bg-primary md:block">
+        <div className="hidden bg-primary lg:block">
           <div className="container">
             <DesktopNav
               nodes={nodes}

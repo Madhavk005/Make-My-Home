@@ -1,6 +1,7 @@
 import "server-only";
 
 import { pool } from "@/lib/db";
+import { isVerifiedEnquiryOwner } from "@/lib/enquiry-attachment-access-core";
 import { createNotification } from "@/lib/notifications";
 import { paiseToRupees } from "@/lib/payment-core";
 import {
@@ -582,11 +583,15 @@ export async function recordQuotationCustomerDecision(input: {
     }
 
     const enquiry = enqRes.rows[0];
-    if (
+    const authenticatedOwner = Boolean(
       input.userId &&
-      enquiry.user_id &&
-      enquiry.user_id !== input.userId
-    ) {
+      input.userEmail &&
+      isVerifiedEnquiryOwner(
+        { userId: enquiry.user_id, customerEmail: enquiry.customer_email },
+        { id: input.userId, email: input.userEmail, emailVerified: true },
+      ),
+    );
+    if (input.userId && !authenticatedOwner) {
       throw new QuotationError(
         "This quotation belongs to a different customer account.",
         "FORBIDDEN",

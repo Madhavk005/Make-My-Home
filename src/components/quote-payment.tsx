@@ -1,7 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Clock, Phone, ShieldCheck, TriangleAlert } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Copy,
+  Phone,
+  ShieldCheck,
+  Smartphone,
+  TriangleAlert,
+} from "lucide-react";
 import { formatINR } from "@/lib/format";
 
 type PaymentStatus = "pending" | "review" | "paid" | "failed" | "refunded";
@@ -86,6 +95,8 @@ export function QuotePayment({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [payLater, setPayLater] = useState(false);
+  const [copied, setCopied] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -164,18 +175,33 @@ export function QuotePayment({
     }
   }
 
+  async function copyPaymentLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+      setError(
+        hi
+          ? "लिंक कॉपी नहीं हो सका। ब्राउज़र के एड्रेस बार से लिंक कॉपी करें।"
+          : "Could not copy the link. Copy it from the browser address bar.",
+      );
+    }
+  }
+
   if (
     amount > 0 &&
     (outstanding <= 0 ||
       (status === "paid" && schedules.every((schedule) => schedule.status === "paid")))
   ) {
     return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
-        <p className="flex items-center gap-2 text-base font-bold text-emerald-900">
+      <div className="rounded-lg border border-whatsapp/30 bg-moss-soft p-5">
+        <p className="flex items-center gap-2 text-base font-bold text-whatsapp-dark">
           <CheckCircle2 aria-hidden className="h-5 w-5" />
           {hi ? "भुगतान मिल गया" : "Payment received"}
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-emerald-900">
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           {hi
             ? `दुकान ने ${formatINR(amount)} का भुगतान जाँच कर पुष्टि कर दी है। अब डिलीवरी की बात दुकान से करें।`
             : `The shop has verified your ${formatINR(amount)} payment. Please coordinate delivery with the shop.`}
@@ -192,18 +218,18 @@ export function QuotePayment({
 
   if (status === "review") {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-        <p className="flex items-center gap-2 text-base font-bold text-amber-950">
+      <div className="rounded-lg border border-accent/40 bg-accent-soft p-5">
+        <p className="flex items-center gap-2 text-base font-bold text-accent-dark">
           <Clock aria-hidden className="h-5 w-5" />
           {hi ? "भुगतान जाँचा जा रहा है" : "Payment is being verified"}
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-amber-950">
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           {hi
             ? "आपका UPI रेफरेंस दुकान तक पहुँच गया है। दुकान बैंक खाते में पैसे देखकर पुष्टि करेगी।"
             : "Your UPI reference has reached the shop. The shop will confirm it after checking the bank account."}
         </p>
         {utr ? (
-          <p className="mt-3 text-sm font-semibold text-amber-950">
+          <p className="mt-3 text-sm font-semibold text-accent-dark">
             {hi ? "UPI रेफरेंस" : "UPI reference"}: <span className="font-mono">{utr}</span>
           </p>
         ) : null}
@@ -233,7 +259,7 @@ export function QuotePayment({
   );
 
   return (
-    <div className="rounded-xl border border-line bg-white p-5">
+    <div className="surface p-5">
       <p className="type-eyebrow">{hi ? "भुगतान" : "Payment"}</p>
 
       {schedules.length > 1 ? (
@@ -244,7 +270,12 @@ export function QuotePayment({
             const isOpen = schedule.enabledAt !== null;
             const isPayable = !isPaid && !isWaived && isOpen;
             return (
-              <li key={schedule.id} className="flex items-center gap-3 p-3">
+              <li
+                key={schedule.id}
+                className={`flex items-center gap-3 p-3 ${
+                  selected?.id === schedule.id ? "bg-sand/60" : ""
+                }`}
+              >
                 <input
                   type="radio"
                   name="milestone"
@@ -289,7 +320,7 @@ export function QuotePayment({
       ) : null}
 
       {closedStages.length > 0 ? (
-        <p className="mt-3 rounded-lg border border-line bg-stone-50 p-3 text-xs leading-relaxed text-ink-soft">
+        <p className="mt-3 rounded-lg border border-line bg-canvas p-3 text-xs leading-relaxed text-ink-soft">
           {hi
             ? "बाद के चरण निर्माण शुरू होने पर दुकान खोलती है। जब आपका चरण खुलेगा, आप यहाँ भुगतान कर सकेंगे।"
             : "Later construction stages open as the work reaches them. You can pay each stage here once the shop opens it."}
@@ -315,7 +346,7 @@ export function QuotePayment({
       </div>
 
       {status === "failed" ? (
-        <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft p-3 text-sm text-danger">
           <TriangleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
           {hi
             ? "पिछला भुगतान पूरा नहीं हुआ। आप फिर से कोशिश कर सकते हैं, या दुकान को कॉल करें।"
@@ -337,8 +368,82 @@ export function QuotePayment({
                 : "Opening payment…"
               : hi
                 ? `${formatINR(due)} का भुगतान करें`
-                : `Pay ${formatINR(due)}`}
+                : `Pay ${formatINR(due)} now`}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setPayLater((value) => !value)}
+            aria-expanded={payLater}
+            aria-controls="pay-later-panel"
+            className="btn btn-secondary mt-2 w-full"
+          >
+            <Clock className="h-4 w-4" aria-hidden="true" />
+            {payLater
+              ? hi
+                ? "भुगतान विकल्प छिपाएँ"
+                : "Hide pay-later details"
+              : hi
+                ? "मैं बाद में भुगतान करूँगा"
+                : "I’ll pay later"}
+          </button>
+
+          {payLater ? (
+            <div
+              id="pay-later-panel"
+              className="mt-3 rounded-lg border border-line bg-canvas p-4"
+            >
+              <p className="text-sm font-bold text-ink">
+                {hi ? "अभी कोई भुगतान नहीं लिया जाएगा।" : "No payment is taken now."}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                {hi
+                  ? `आपका कोटेशन स्वीकृत रहेगा और यह चरण खुला रहेगा। इसी लिंक से कभी भी ${formatINR(due)} का भुगतान कर सकते हैं।`
+                  : `Your quotation stays approved and this milestone stays open. Return to this link any time to pay ${formatINR(due)}.`}
+              </p>
+              <ul className="mt-3 space-y-1.5 text-xs text-ink-soft">
+                <li className="flex items-start gap-2">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-whatsapp-dark" aria-hidden="true" />
+                  {hi
+                    ? "भुगतान से पहले दुकान आपकी मंज़ूरी का इंतज़ार करती है।"
+                    : "The shop waits for your approval before any charge."}
+                </li>
+                <li className="flex items-start gap-2">
+                  <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-whatsapp-dark" aria-hidden="true" />
+                  {hi
+                    ? "बाद में UPI, कार्ड या नेटबैंकिंग से सुरक्षित भुगतान करें।"
+                    : "Pay later by UPI, card or netbanking on the secure gateway."}
+                </li>
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={copyPaymentLink}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  {copied
+                    ? hi
+                      ? "लिंक कॉपी हो गया"
+                      : "Link copied"
+                    : hi
+                      ? "भुगतान लिंक कॉपी करें"
+                      : "Copy payment link"}
+                </button>
+                <Link href="/account" className="btn btn-secondary btn-sm">
+                  {hi ? "मेरा खाता" : "My account"}
+                </Link>
+              </div>
+              {copied ? (
+                <p role="status" className="mt-2 text-xs font-semibold text-whatsapp-dark">
+                  {hi
+                    ? "लिंक कॉपी हो गया — बाद में इसी लिंक से भुगतान करें।"
+                    : "Link copied — come back to it when you are ready to pay."}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
             <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
             {hi
@@ -347,15 +452,31 @@ export function QuotePayment({
           </p>
         </>
       ) : (
-        <p className="mt-3 rounded-lg border border-line bg-stone-50 p-3 text-sm leading-relaxed text-ink-soft">
-          {hi
-            ? "ऑनलाइन भुगतान अभी उपलब्ध नहीं है। कृपया दुकान को कॉल करके भुगतान की बात करें।"
-            : "Online payment is not available right now. Please call the shop to arrange payment."}
-        </p>
+        <div className="mt-3 rounded-lg border border-line bg-canvas p-4">
+          <p className="text-sm leading-relaxed text-ink-soft">
+            {hi
+              ? "ऑनलाइन भुगतान अभी उपलब्ध नहीं है। आप बाद में भी भुगतान कर सकते हैं — दुकान से संपर्क करें या यह लिंक सुरक्षित रखें।"
+              : "Online payment is not available right now. You can still pay later — contact the shop or keep this link and return when it is enabled."}
+          </p>
+          <button
+            type="button"
+            onClick={copyPaymentLink}
+            className="btn btn-secondary btn-sm mt-3"
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            {copied
+              ? hi
+                ? "लिंक कॉपी हो गया"
+                : "Link copied"
+              : hi
+                ? "भुगतान लिंक कॉपी करें"
+                : "Copy payment link"}
+          </button>
+        </div>
       )}
 
       {error ? (
-        <p role="alert" className="mt-3 text-sm font-semibold text-red-700">
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger">
           {error}
         </p>
       ) : null}

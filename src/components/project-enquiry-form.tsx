@@ -156,7 +156,7 @@ export function ProjectEnquiryForm({
             name: name.trim(),
             phone: phone.trim(),
             email: email.trim() || undefined,
-            location: location.trim() || undefined,
+            location: location.trim(),
           },
           serviceSlug: serviceSlug || undefined,
           serviceName: resolvedServiceName || undefined,
@@ -208,11 +208,11 @@ export function ProjectEnquiryForm({
 
   if (submittedRef) {
     return (
-      <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-6 shadow-sm sm:p-8">
+      <section className="rounded-lg border border-whatsapp/30 bg-moss-soft p-6 shadow-[var(--shadow-card)] sm:p-8">
         <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-whatsapp-dark" aria-hidden="true" />
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-800">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-whatsapp-dark">
               Enquiry Submitted
             </p>
             <h3 className="mt-1 text-xl font-bold text-ink">
@@ -255,18 +255,17 @@ export function ProjectEnquiryForm({
     );
   }
 
-  const fieldClass =
-    "min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
+  const fieldClass = "input";
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-8">
-      <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">{title}</h2>
+    <section className="surface p-6 sm:p-8">
+      <h2 className="type-h2 text-ink">{title}</h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{subtitle}</p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="prj-name" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-name" className="label">
               Full name <span className="text-danger">*</span>
             </label>
             <input
@@ -279,7 +278,7 @@ export function ProjectEnquiryForm({
             />
           </div>
           <div>
-            <label htmlFor="prj-phone" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-phone" className="label">
               Mobile number <span className="text-danger">*</span>
             </label>
             <input
@@ -296,7 +295,7 @@ export function ProjectEnquiryForm({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="prj-email" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-email" className="label">
               Email address
             </label>
             <input
@@ -309,7 +308,7 @@ export function ProjectEnquiryForm({
             />
           </div>
           <div>
-            <label htmlFor="prj-location" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-location" className="label">
               Project city / site address <span className="text-danger">*</span>
             </label>
             <input
@@ -325,14 +324,14 @@ export function ProjectEnquiryForm({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="prj-property" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-property" className="label">
               Property type
             </label>
             <select
               id="prj-property"
               value={propertyType}
               onChange={(e) => setPropertyType(e.target.value)}
-              className={fieldClass}
+              className="input select"
             >
               <option value="">Select property type</option>
               {PROPERTY_TYPES.map((opt) => (
@@ -343,7 +342,7 @@ export function ProjectEnquiryForm({
             </select>
           </div>
           <div>
-            <label htmlFor="prj-service" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-service" className="label">
               Required service
             </label>
             {services.length > 0 ? (
@@ -351,7 +350,7 @@ export function ProjectEnquiryForm({
                 id="prj-service"
                 value={serviceSlug}
                 onChange={(e) => setServiceSlug(e.target.value)}
-                className={fieldClass}
+                className="input select"
               >
                 <option value="">General construction / multiple services</option>
                 {services.map((svc) => (
@@ -373,7 +372,7 @@ export function ProjectEnquiryForm({
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label htmlFor="prj-area" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-area" className="label">
               Approximate area
             </label>
             <input
@@ -385,14 +384,14 @@ export function ProjectEnquiryForm({
             />
           </div>
           <div>
-            <label htmlFor="prj-budget" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-budget" className="label">
               Expected budget
             </label>
             <select
               id="prj-budget"
               value={expectedBudget}
               onChange={(e) => setExpectedBudget(e.target.value)}
-              className={fieldClass}
+              className="input select"
             >
               <option value="">Select budget range</option>
               {BUDGET_RANGES.map((opt) => (
@@ -403,14 +402,14 @@ export function ProjectEnquiryForm({
             </select>
           </div>
           <div>
-            <label htmlFor="prj-timeline" className="mb-1 block text-sm font-semibold text-ink">
+            <label htmlFor="prj-timeline" className="label">
               Expected timeline
             </label>
             <select
               id="prj-timeline"
               value={expectedTimeline}
               onChange={(e) => setExpectedTimeline(e.target.value)}
-              className={fieldClass}
+              className="input select"
             >
               <option value="">Select timeline</option>
               {TIMELINES.map((opt) => (
@@ -423,7 +422,7 @@ export function ProjectEnquiryForm({
         </div>
 
         <div>
-          <label htmlFor="prj-desc" className="mb-1 block text-sm font-semibold text-ink">
+          <label htmlFor="prj-desc" className="label">
             Project description & requirements <span className="text-danger">*</span>
           </label>
           <textarea
@@ -433,7 +432,7 @@ export function ProjectEnquiryForm({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Describe rooms, scope of work, preferred material grade, or site conditions..."
-            className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+            className="input min-h-28 resize-y py-2.5"
           />
         </div>
 

@@ -94,8 +94,9 @@ export function AdminSettings(initial: SettingsProps) {
             <span className="form-check-label">Allow public customer sign-up</span>
           </label>
           <p className="text-secondary small mt-1 mb-0">
-            When off, only existing invited customers and admins can sign in. Environment
-            default: <code>{initial.envValue ?? "not set"}</code>.
+            On by default so customers can create their own accounts. When off, new
+            self-registration is paused while existing customers and admins can still sign in.
+            Environment default: <code>{initial.envValue ?? "not set"}</code>.
           </p>
         </div>
 

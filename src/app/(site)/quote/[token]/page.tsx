@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileText, MessageCircle, Phone } from "lucide-react";
+import { FileText, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { QuotePayment } from "@/components/quote-payment";
 import { QuoteReviewActions } from "@/components/quote-review-actions";
 import { getSiteSettings } from "@/lib/catalogue";
@@ -89,14 +89,20 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               ? "दुकान ने आपका कोटेशन स्वीकृत किया"
               : "Your quotation is approved"
             : structured?.status === "rejected"
-              ? "Quotation declined — revision requested"
+              ? hi
+                ? "कोटेशन अस्वीकृत — संशोधन का अनुरोध"
+                : "Quotation declined — revision requested"
               : structured?.expired
-                ? "Quotation expired"
-                : "Review your project quotation"}
+                ? hi
+                  ? "कोटेशन की अवधि समाप्त"
+                  : "Quotation expired"
+                : hi
+                  ? "अपना प्रोजेक्ट कोटेशन देखें"
+                  : "Review your project quotation"}
         </h1>
 
         {quote.quoteReply ? (
-          <section className="mt-5 rounded-xl border border-line bg-white p-5">
+          <section className="mt-5 surface p-5">
             <h2 className="text-sm font-bold text-ink">
               {hi ? "दुकान का जवाब" : "Message from Make My Home"}
             </h2>
@@ -108,14 +114,14 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
 
         {/* Itemized quotation breakdown (Phase 3) */}
         {ver && ver.items.length > 0 ? (
-          <section className="mt-5 rounded-xl border border-line bg-white p-5">
+          <section className="mt-5 surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
-                Itemized Quotation Breakdown
+                {hi ? "आइटम-वार कोटेशन विवरण" : "Itemized Quotation Breakdown"}
               </h2>
               {structured?.validUntil ? (
                 <span className="text-xs font-semibold text-ink-soft">
-                  Valid until:{" "}
+                  {hi ? "मान्य तक:" : "Valid until:"}{" "}
                   {new Date(structured.validUntil).toLocaleDateString("en-IN", {
                     day: "numeric",
                     month: "short",
@@ -129,11 +135,11 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-line text-xs uppercase text-ink-soft">
                   <tr>
-                    <th className="py-2 pr-3">Item</th>
-                    <th className="py-2 px-2 text-right">Qty</th>
-                    <th className="py-2 px-2 text-right">Rate</th>
+                    <th className="py-2 pr-3">{hi ? "वस्तु" : "Item"}</th>
+                    <th className="py-2 px-2 text-right">{hi ? "मात्रा" : "Qty"}</th>
+                    <th className="py-2 px-2 text-right">{hi ? "दर" : "Rate"}</th>
                     <th className="py-2 px-2 text-right">GST</th>
-                    <th className="py-2 pl-2 text-right">Total</th>
+                    <th className="py-2 pl-2 text-right">{hi ? "कुल" : "Total"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60">
@@ -163,7 +169,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
 
             <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-sm">
               <div className="flex justify-between">
-                <dt className="text-ink-soft">Subtotal</dt>
+                <dt className="text-ink-soft">{hi ? "उप-योग" : "Subtotal"}</dt>
                 <dd className="tabular-nums text-ink">{formatINR(ver.subtotalPaise / 100)}</dd>
               </div>
               {ver.taxPaise > 0 ? (
@@ -174,7 +180,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               ) : null}
               {ver.additionalChargesPaise > 0 ? (
                 <div className="flex justify-between">
-                  <dt className="text-ink-soft">Additional Charges</dt>
+                  <dt className="text-ink-soft">{hi ? "अतिरिक्त शुल्क" : "Additional Charges"}</dt>
                   <dd className="tabular-nums text-ink">
                     {formatINR(ver.additionalChargesPaise / 100)}
                   </dd>
@@ -182,14 +188,14 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               ) : null}
               {ver.discountPaise > 0 ? (
                 <div className="flex justify-between">
-                  <dt className="text-ink-soft">Discount</dt>
-                  <dd className="tabular-nums text-emerald-800">
+                  <dt className="text-ink-soft">{hi ? "छूट" : "Discount"}</dt>
+                  <dd className="tabular-nums text-whatsapp-dark">
                     −{formatINR(ver.discountPaise / 100)}
                   </dd>
                 </div>
               ) : null}
               <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-ink">
-                <dt>Total Payable</dt>
+                <dt>{hi ? "कुल देय" : "Total Payable"}</dt>
                 <dd className="tabular-nums">{formatINR(ver.totalPaise / 100)}</dd>
               </div>
             </dl>
@@ -198,13 +204,17 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               <div className="mt-4 space-y-2 border-t border-line pt-3 text-xs text-ink-soft">
                 {ver.paymentTerms ? (
                   <p>
-                    <strong className="text-ink">Payment schedule & terms:</strong>{" "}
+                    <strong className="text-ink">
+                      {hi ? "भुगतान अनुसूची व शर्तें:" : "Payment schedule & terms:"}
+                    </strong>{" "}
                     {ver.paymentTerms}
                   </p>
                 ) : null}
                 {ver.termsAndConditions ? (
                   <p className="whitespace-pre-wrap">
-                    <strong className="text-ink">Terms & conditions:</strong>{" "}
+                    <strong className="text-ink">
+                      {hi ? "नियम व शर्तें:" : "Terms & conditions:"}
+                    </strong>{" "}
                     {ver.termsAndConditions}
                   </p>
                 ) : null}
@@ -213,7 +223,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
           </section>
         ) : null}
 
-        <section className="mt-5 rounded-xl border border-line bg-stone-50 p-5">
+        <section className="mt-5 rounded-lg border border-primary/20 bg-sand/40 p-5">
           <p className="text-sm font-semibold text-ink-soft">
             {hi ? "कुल राशि" : "Quotation total"}
           </p>
@@ -231,7 +241,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
           <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-3 text-sm">
             <div>
               <dt className="text-ink-soft">{hi ? "अब तक जमा" : "Paid so far"}</dt>
-              <dd className="font-bold tabular-nums text-emerald-800">
+              <dd className="font-bold tabular-nums text-whatsapp-dark">
                 {formatINR(quote.paidPaise / 100)}
               </dd>
             </div>
@@ -243,6 +253,13 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
             </div>
           </dl>
         </section>
+
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-ink-soft">
+          <ShieldCheck className="h-3.5 w-3.5 text-whatsapp-dark" aria-hidden="true" />
+          {hi
+            ? "सुरक्षित भुगतान: UPI · कार्ड · नेटबैंकिंग"
+            : "Secure payments: UPI · Cards · Netbanking"}
+        </p>
 
         {/* Customer approval / rejection before checkout */}
         {needsApproval && structured && ver ? (
@@ -256,8 +273,8 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
         ) : null}
 
         {!quote.checkoutEligible && !needsApproval ? (
-          <section className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">
-            <p className="font-bold">Checkout unavailable</p>
+          <section className="mt-5 rounded-lg border border-danger/25 bg-danger-soft p-5 text-sm text-danger">
+            <p className="font-bold">{hi ? "चेकआउट उपलब्ध नहीं" : "Checkout unavailable"}</p>
             <p className="mt-1">
               {quote.checkoutBlockReason ||
                 "This quotation is not currently eligible for checkout."}
@@ -296,8 +313,10 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
         ) : null}
 
         {invoices.length > 0 ? (
-          <section className="mt-5 rounded-xl border border-line bg-white p-5">
-            <h2 className="text-sm font-bold text-ink">Receipts & Invoices</h2>
+          <section className="mt-5 surface p-5">
+            <h2 className="text-sm font-bold text-ink">
+              {hi ? "रसीदें और बिल" : "Receipts & Invoices"}
+            </h2>
             <ul className="mt-3 space-y-2 text-sm">
               {invoices.map((inv) => (
                 <li
@@ -317,7 +336,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-link hover:underline"
                   >
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                    View / Print Receipt
+                    {hi ? "देखें / प्रिंट करें" : "View / Print Receipt"}
                   </Link>
                 </li>
               ))}
@@ -325,7 +344,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
           </section>
         ) : null}
 
-        <section className="mt-6 rounded-xl border border-line bg-white p-5">
+        <section className="mt-6 surface p-5">
           <h2 className="text-sm font-bold text-ink">
             {hi ? "भुगतान के बारे में मदद चाहिए?" : "Need help with the payment?"}
           </h2>

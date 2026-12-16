@@ -1,3 +1,4 @@
+| `MMH_UPLOAD_DIR` | Production uploads | Absolute path on a persistent mounted disk, outside `public`. Vercel/serverless uploads are rejected because local filesystems are ephemeral. |
 # Make My Home
 
 A mobile-first construction and home-building catalogue. Customers browse a
@@ -113,7 +114,9 @@ control.
 | `NEXT_PUBLIC_BETTER_AUTH_URL` | Optional | Set only when the browser auth API uses a different origin. |
 | `BETTER_AUTH_API_KEY` | Optional | Better Auth infrastructure plugin key. |
 | `ADMIN_EMAILS` | Admin use | Comma-separated admin email allowlist; empty means no admin access. |
-| `ALLOW_PUBLIC_SIGNUP` | Optional | Defaults to `false`; keep false in production. |
+| `ALLOW_PUBLIC_SIGNUP` | Optional | Defaults to `true` so customers create their own accounts. Set `false` to pause self-registration; admin allowlist addresses remain reserved from public registration. |
+| `RESEND_API_KEY` | Account email | Server-side Resend key for email verification and password reset. Required in production. |
+| `EMAIL_FROM` | Account email | Verified Resend sender, for example `Make My Home <no-reply@makemyhome.shop>`. Required in production. |
 | `ALLOW_DEMO_DATA` | Local demo only | Defaults to `false`; production builds never serve demo content. |
 | `NEXT_PUBLIC_SANITY_PROJECT_ID` | Real catalogue | Sanity project ID; without it the app shows setup state unless local demo mode is explicitly enabled. |
 | `NEXT_PUBLIC_SANITY_DATASET` | Sanity | Dataset name, normally `production`. |
@@ -218,7 +221,7 @@ Use these before launch to catch incomplete records.
 | `/enquiry-tracker` | Browser-local follow-up list for saved enquiries. |
 | `/about` | Shop story, values and visit details. |
 | `/contact` | Contact actions, address, hours, service area and directions. |
-| `/account`, `/sign-in`, `/sign-up` | Better Auth account pages; public sign-up is disabled by default. |
+| `/account`, `/sign-in`, `/sign-up` | Better Auth account pages; customers can create their own accounts by default. |
 | `/admin` | Enquiry follow-up console; requires an allowlisted admin account. |
 | `/studio` | Embedded Sanity Studio for products, categories, brands and Site Settings. |
 | `/api/revalidate` | Sanity webhook target. |
@@ -437,11 +440,14 @@ enquiry features:
 npm run db:migrate
 ```
 
-Admin routes require a signed-in Better Auth user whose email is listed in
-`ADMIN_EMAILS`. An empty allowlist denies admin access. Public registration is
-disabled by default; set `ALLOW_PUBLIC_SIGNUP=true` only when you intend to
-accept public account creation. The setting controls both the sign-up page and
-the Better Auth API.
+Admin routes require a verified Better Auth user with an allowlisted email or
+an assigned database admin role. An empty environment allowlist does not grant
+admin access by itself. Customers create their own accounts through public
+self-registration, which is enabled by default; configure `RESEND_API_KEY`
+plus a verified `EMAIL_FROM` so verification email works, or set
+`ALLOW_PUBLIC_SIGNUP=false` to pause registration. Public registration never
+grants admin privileges, and allowlisted admin addresses are rejected by its
+API.
 
 Sanity editors authenticate separately through Sanity Studio at `/studio`.
 
@@ -474,6 +480,7 @@ Without a configured secret it returns `503`; with a wrong secret it returns
 | `npm run import:products` | Validate or import products/variants from CSV. |
 | `npm run seed:demo` | Preview or create the optional demo catalogue. |
 | `npm run db:migrate` | Apply PostgreSQL migrations in filename order. |
+| `npm run attachments:cleanup` | Dry-run reconcile of local attachments: restore staged deletes still referenced by the DB, remove orphaned files/staged leftovers older than the grace period. Add `-- --apply` to modify files. |
 | `npm run db:generate` | Generate the Prisma Client from `prisma/schema.prisma`. |
 
 ## Project structure
@@ -519,7 +526,7 @@ src/proxy.ts                  Request proxy with API and Studio exclusions
     missing route (`404`). Check both Hindi and English.
 11. Test the WhatsApp message on a real phone, including a variant and
     quantity.
-12. Confirm browsing and enquiries work with `ALLOW_PUBLIC_SIGNUP=false`.
+12. Confirm customer self-registration works end to end, and confirm browsing and enquiries still work if `ALLOW_PUBLIC_SIGNUP=false` pauses registration.
 
 ## Pre-launch usability test
 

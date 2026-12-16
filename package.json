@@ -19,6 +19,7 @@
     "migrate:categories": "tsx scripts/migrate-category-hierarchy.ts",
     "rollback:categories": "tsx scripts/rollback-category-migration.ts",
     "backup:db": "bash scripts/backup-db.sh",
+    "attachments:cleanup": "tsx scripts/cleanup-attachments.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "env:check": "tsx scripts/check-env.ts",
     "security:check": "npm audit --audit-level=high",
