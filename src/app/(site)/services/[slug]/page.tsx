@@ -158,11 +158,11 @@ export default async function ServiceDetailPage({
           </dl>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="#enquiry" className="btn btn-primary btn-lg">
+            <Link href="#enquiry" className="btn btn-primary btn-lg w-full sm:w-auto">
               {hi ? "इस सेवा के लिए पूछताछ करें" : "Enquire for this service"}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
-            <Link href="/services" className="btn btn-secondary btn-lg">
+            <Link href="/services" className="btn btn-secondary btn-lg w-full sm:w-auto">
               {hi ? "सभी सेवाएँ" : "All services"}
             </Link>
           </div>

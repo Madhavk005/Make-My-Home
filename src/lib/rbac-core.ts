@@ -8,12 +8,19 @@ export type RoleKey =
   | "admin"
   | "operations_manager"
   | "sales_manager"
+  | "sales_executive"
   | "finance_manager"
+  | "project_manager"
+  | "procurement_manager"
+  | "support_executive"
   | "content_manager"
+  | "viewer"
   | "customer";
 
 export type PermissionKey =
   | "dashboard:view"
+  | "customers:read"
+  | "customers:write"
   | "enquiries:read"
   | "enquiries:write"
   | "quotations:read"
@@ -23,8 +30,21 @@ export type PermissionKey =
   | "payments:refund"
   | "orders:read"
   | "orders:write"
+  | "projects:read"
+  | "projects:write"
+  | "procurement:read"
+  | "procurement:write"
+  | "employees:read"
+  | "employees:write"
+  | "services:read"
+  | "services:write"
   | "categories:write"
+  | "cms:read"
   | "cms:write"
+  | "support:read"
+  | "support:write"
+  | "marketing:read"
+  | "marketing:write"
   | "reports:view"
   | "reports:export"
   | "settings:manage"
@@ -37,12 +57,19 @@ export const INTERNAL_ADMIN_ROLES: RoleKey[] = [
   "admin",
   "operations_manager",
   "sales_manager",
+  "sales_executive",
   "finance_manager",
+  "project_manager",
+  "procurement_manager",
+  "support_executive",
   "content_manager",
+  "viewer",
 ];
 
 export const ALL_PERMISSIONS: PermissionKey[] = [
   "dashboard:view",
+  "customers:read",
+  "customers:write",
   "enquiries:read",
   "enquiries:write",
   "quotations:read",
@@ -52,8 +79,21 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   "payments:refund",
   "orders:read",
   "orders:write",
+  "projects:read",
+  "projects:write",
+  "procurement:read",
+  "procurement:write",
+  "employees:read",
+  "employees:write",
+  "services:read",
+  "services:write",
   "categories:write",
+  "cms:read",
   "cms:write",
+  "support:read",
+  "support:write",
+  "marketing:read",
+  "marketing:write",
   "reports:view",
   "reports:export",
   "settings:manage",
@@ -62,10 +102,29 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   "audit:view",
 ];
 
+const READ_ONLY_PERMISSIONS: PermissionKey[] = [
+  "dashboard:view",
+  "customers:read",
+  "enquiries:read",
+  "quotations:read",
+  "payments:read",
+  "orders:read",
+  "projects:read",
+  "procurement:read",
+  "employees:read",
+  "services:read",
+  "cms:read",
+  "support:read",
+  "marketing:read",
+  "reports:view",
+];
+
 export const ROLE_PERMISSION_DEFAULTS: Record<RoleKey, PermissionKey[]> = {
   super_admin: ALL_PERMISSIONS,
   admin: [
     "dashboard:view",
+    "customers:read",
+    "customers:write",
     "enquiries:read",
     "enquiries:write",
     "quotations:read",
@@ -73,50 +132,137 @@ export const ROLE_PERMISSION_DEFAULTS: Record<RoleKey, PermissionKey[]> = {
     "payments:read",
     "orders:read",
     "orders:write",
+    "projects:read",
+    "projects:write",
+    "procurement:read",
+    "procurement:write",
+    "employees:read",
+    "employees:write",
+    "services:read",
+    "services:write",
     "categories:write",
+    "cms:read",
     "cms:write",
+    "support:read",
+    "support:write",
+    "marketing:read",
+    "marketing:write",
     "reports:view",
     "reports:export",
+    "settings:manage",
+    "audit:view",
   ],
   operations_manager: [
     "dashboard:view",
+    "customers:read",
+    "customers:write",
     "enquiries:read",
     "enquiries:write",
     "quotations:read",
     "orders:read",
     "orders:write",
+    "projects:read",
+    "projects:write",
+    "procurement:read",
+    "procurement:write",
+    "employees:read",
     "reports:view",
+    "support:read",
+    "support:write",
   ],
   sales_manager: [
     "dashboard:view",
+    "customers:read",
+    "customers:write",
     "enquiries:read",
     "enquiries:write",
     "quotations:read",
     "quotations:write",
     "orders:read",
     "reports:view",
+    "marketing:read",
+    "marketing:write",
+    "support:read",
+  ],
+  sales_executive: [
+    "dashboard:view",
+    "customers:read",
+    "enquiries:read",
+    "enquiries:write",
+    "quotations:read",
+    "orders:read",
+    "reports:view",
+    "support:read",
   ],
   finance_manager: [
     "dashboard:view",
+    "customers:read",
     "quotations:read",
     "payments:read",
     "payments:verify",
     "payments:refund",
     "orders:read",
+    "projects:read",
+    "procurement:read",
     "reports:view",
     "reports:export",
+    "audit:view",
   ],
-  content_manager: ["dashboard:view", "categories:write", "cms:write"],
+  project_manager: [
+    "dashboard:view",
+    "customers:read",
+    "orders:read",
+    "projects:read",
+    "projects:write",
+    "procurement:read",
+    "procurement:write",
+    "employees:read",
+    "support:read",
+    "reports:view",
+  ],
+  procurement_manager: [
+    "dashboard:view",
+    "projects:read",
+    "procurement:read",
+    "procurement:write",
+    "employees:read",
+    "reports:view",
+  ],
+  support_executive: [
+    "dashboard:view",
+    "customers:read",
+    "enquiries:read",
+    "enquiries:write",
+    "orders:read",
+    "projects:read",
+    "support:read",
+    "support:write",
+  ],
+  content_manager: [
+    "dashboard:view",
+    "services:read",
+    "services:write",
+    "categories:write",
+    "cms:read",
+    "cms:write",
+    "marketing:read",
+  ],
+  viewer: READ_ONLY_PERMISSIONS,
   customer: [],
 };
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
-  super_admin: "Super Administrator",
-  admin: "Administrator",
+  super_admin: "Super Admin",
+  admin: "Business Admin",
   operations_manager: "Operations Manager",
-  sales_manager: "Sales & Quotation Manager",
-  finance_manager: "Finance & Payment Manager",
+  sales_manager: "Sales Manager",
+  sales_executive: "Sales Executive",
+  finance_manager: "Finance Admin",
+  project_manager: "Project Manager",
+  procurement_manager: "Procurement Manager",
+  support_executive: "Support Executive",
   content_manager: "Content Manager",
+  viewer: "Viewer",
   customer: "Customer",
 };
 

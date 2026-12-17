@@ -29,7 +29,7 @@ export function AccountControls() {
       href={signedIn ? "/account" : "/sign-in"}
       aria-label={label}
       title={label}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-1.5 text-sm font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white sm:justify-start sm:px-2.5"
+      className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md px-1.5 text-sm font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white sm:justify-start sm:gap-2.5 sm:px-2"
     >
       {signedIn ? (
         <span

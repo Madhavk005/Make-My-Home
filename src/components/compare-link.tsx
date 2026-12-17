@@ -10,7 +10,7 @@ export function CompareLink() {
     <Link
       href="/compare"
       aria-label="Compare products"
-      className="relative hidden min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white xl:inline-flex xl:justify-start xl:px-2.5"
+      className="relative hidden min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white xl:inline-flex xl:justify-start xl:px-2.5"
     >
       <GitCompareArrows className="h-4 w-4" aria-hidden="true" />
       <span className="hidden whitespace-nowrap md:inline">Compare</span>

@@ -1,18 +1,18 @@
 import { PageHeader } from "@/components/admin/page-header";
-import { AdminProjects } from "@/components/admin-projects";
+import { ProjectsManager } from "@/components/admin/projects-manager";
 import { requireAdminPermission } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminProjectsPage() {
-  await requireAdminPermission("orders:read");
+  await requireAdminPermission("projects:read");
   return (
     <>
       <PageHeader
         title="Projects"
-        description="Track confirmed orders through planning, execution and handover."
+        description="Delivery workspace for milestones, tasks, expenses and customer updates."
       />
-      <AdminProjects />
+      <ProjectsManager />
     </>
   );
 }

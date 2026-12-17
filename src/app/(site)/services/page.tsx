@@ -77,11 +77,11 @@ export default async function ServicesPage({
               </p>
 
               <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/quote" className="btn btn-primary btn-lg">
+                <Link href="/quote" className="btn btn-primary btn-lg w-full sm:w-auto">
                   {hi ? "कोटेशन माँगें" : "Request a quotation"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
-                <Link href="/categories" className="btn btn-secondary btn-lg">
+                <Link href="/categories" className="btn btn-secondary btn-lg w-full sm:w-auto">
                   {hi ? "निर्माण सामग्री देखें" : "Browse materials"}
                 </Link>
               </div>
@@ -252,7 +252,7 @@ export default async function ServicesPage({
                 </div>
 
                 <div className="border-t border-line bg-canvas px-5 py-4 sm:px-6">
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between">
                     {typeof service.basePrice === "number" && service.basePrice > 0 ? (
                       <p className="text-sm font-bold text-ink">
                         {hi ? "शुरू" : "From"} {formatINR(service.basePrice)}

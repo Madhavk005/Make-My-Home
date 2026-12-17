@@ -362,7 +362,7 @@ export function MobileNav({ nodes, phone, whatsappNumber, businessName, quickLin
         aria-controls="mobile-navigation"
         aria-label={t("openMenu")}
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/30 bg-white/10 px-2.5 text-sm font-bold text-white transition-colors hover:bg-white/20 sm:px-3 lg:hidden"
+        className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/25 bg-white/10 px-2.5 text-sm font-bold text-white transition-colors hover:bg-white/20 sm:px-3 lg:hidden"
       >
         <Menu className="h-4 w-4" aria-hidden="true" />
         <span className="hidden whitespace-nowrap md:inline">{t("menu")}</span>
@@ -412,7 +412,7 @@ export function MobileNav({ nodes, phone, whatsappNumber, businessName, quickLin
                   className="flex min-h-12 items-center gap-3 py-3 text-sm font-semibold text-ink"
                 >
                   <PackageSearch className="h-5 w-5 text-primary-deep" aria-hidden="true" />
-                  {t("allProducts")}
+                  {t("searchLabel")}
                 </Link>
                 <Link
                   href="/brands"

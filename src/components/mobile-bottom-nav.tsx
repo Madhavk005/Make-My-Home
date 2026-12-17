@@ -48,7 +48,7 @@ export function MobileBottomNav() {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-[3.65rem] flex-col items-center justify-center gap-1 px-1 pb-1 pt-2 text-[11px] font-bold tracking-wide transition-colors ${
+                className={`relative flex h-[3.75rem] flex-col items-center justify-center gap-1 px-1 pb-1 pt-2 text-[11px] font-bold tracking-wide transition-colors ${
                   active ? "text-primary-deep" : "text-ink-soft"
                 }`}
               >
@@ -70,7 +70,7 @@ export function MobileBottomNav() {
                     </span>
                   ) : null}
                 </span>
-                <span>{t(item.key)}</span>
+                <span className="max-w-full truncate">{t(item.key)}</span>
               </Link>
             </li>
           );

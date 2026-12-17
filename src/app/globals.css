@@ -552,7 +552,7 @@ img, svg { display: block; }
 /* Keep page content clear of the fixed mobile navigation. */
 @media (max-width: 1023px) {
   body {
-    padding-bottom: calc(3.65rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 }
 

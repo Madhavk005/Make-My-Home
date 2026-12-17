@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminSettings } from "@/components/admin-settings";
+import { BusinessSettingsManager } from "@/components/admin/settings-manager";
 import { requireAdminPermission } from "@/lib/admin-auth";
 import {
   getQuotationDefaultSettings,
@@ -36,6 +37,7 @@ export default async function AdminSettingsPage() {
         updatedAt={registration.updatedAt}
         quotationDefaults={quotationDefaults}
       />
+      <BusinessSettingsManager />
       <div className="card">
         <div className="card-body">
           <p className="text-secondary">

@@ -1,44 +1,44 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
-import { requireAdminPermissionApi } from "@/lib/admin-auth";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { adminApiGuard, adminJsonError, assertSameOrigin } from "@/lib/admin/api";
+import { toCsv } from "@/lib/reports-core";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const auth = await requireAdminPermissionApi("reports:export");
-  if (!auth.context) {
-    return NextResponse.json(
-      { error: auth.status === 401 ? "Unauthorized" : "Forbidden" },
-      { status: auth.status },
-    );
-  }
-  const ip = getClientIp(request);
-  if (!checkRateLimit(`admin-export:${ip}`, 5, 60_000)) {
-    return NextResponse.json({ error: "Too many exports. Try again later." }, { status: 429 });
-  }
-
-  const client = await pool.connect();
+  const originError = assertSameOrigin(request);
+  if (originError) return originError;
+  const guard = await adminApiGuard(request, "reports:export", {
+    bucket: "admin-export",
+    limit: 5,
+  });
+  if (guard.response) return guard.response;
   try {
-    const result = await client.query(
+    const result = await pool.query(
       `SELECT reference, customer_name, customer_phone, customer_location, status, created_at
-       FROM enquiries ORDER BY created_at DESC`,
+       FROM enquiries ORDER BY created_at DESC LIMIT 5000`,
     );
-    const header = "reference,customer_name,customer_phone,customer_location,status,created_at\n";
-    const rows = result.rows
-      .map((row) =>
-        [row.reference, row.customer_name, row.customer_phone, row.customer_location ?? "", row.status, row.created_at]
-          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-          .join(","),
-      )
-      .join("\n");
-    return new NextResponse(header + rows, {
+    const csv = toCsv(
+      ["reference", "customer_name", "customer_phone", "customer_location", "status", "created_at"],
+      result.rows.map((row) => [
+        row.reference as string,
+        row.customer_name as string,
+        row.customer_phone as string,
+        (row.customer_location as string | null) ?? "",
+        row.status as string,
+        row.created_at ? new Date(row.created_at as string).toISOString() : "",
+      ]),
+    );
+    return new NextResponse(csv, {
       headers: {
-        "Content-Type": "text/csv",
+        "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": "attachment; filename=enquiries.csv",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
-  } finally {
-    client.release();
+  } catch (error) {
+    return adminJsonError(error);
   }
 }

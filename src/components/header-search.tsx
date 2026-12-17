@@ -46,7 +46,7 @@ export function HeaderSearch() {
         aria-expanded={open}
         aria-controls="header-search-panel"
         aria-label={open ? t("closeMenu") : t("searchLabel")}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/10 hover:text-white"
       >
         {open ? (
           <X className="h-5 w-5" aria-hidden="true" />

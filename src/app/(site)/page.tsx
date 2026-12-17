@@ -135,14 +135,14 @@ export default async function HomePage() {
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
                   href="/categories"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-white transition-colors hover:bg-primary-deep"
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-white transition-colors hover:bg-primary-deep sm:w-auto"
                 >
                   {hi ? "श्रेणियाँ देखें" : "Explore Categories"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link
                   href="/enquiry"
-                  className="hero-accent inline-flex min-h-12 items-center gap-2 rounded-lg px-6 text-sm font-bold transition-colors"
+                  className="hero-accent inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-bold transition-colors sm:w-auto"
                 >
                   {hi ? "पूछताछ भेजें" : "Send an Enquiry"}
                 </Link>

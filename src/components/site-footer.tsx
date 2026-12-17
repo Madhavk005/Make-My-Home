@@ -18,6 +18,7 @@ import { getLocale } from "@/lib/locale";
 import { getSettingWhatsAppNumber, localizedSetting } from "@/lib/settings";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { LanguageSwitch } from "./language-switch";
+import { BrandGlyph } from "./brand-glyph";
 import { ContactActions } from "./contact-actions";
 
 export async function SiteFooter() {
@@ -142,16 +143,7 @@ export async function SiteFooter() {
           {/* Brand */}
           <div className="sm:col-span-2 lg:col-span-1">
             <Link href="/" className="inline-flex items-center gap-3" aria-label={businessName}>
-              <span
-                aria-hidden="true"
-                className="grid h-11 w-11 place-items-center rounded-md bg-surface text-primary-deep shadow-[inset_0_-3px_0_var(--color-accent)]"
-              >
-                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 10.5 12 3l9 7.5" />
-                  <path d="M5 9.5V21h14V9.5" />
-                  <path d="M9 21v-6h6v6" stroke="var(--color-accent)" />
-                </svg>
-              </span>
+              <BrandGlyph className="h-11 w-11" />
               <span className="font-display text-2xl font-medium tracking-[-0.02em] text-surface">
                 {businessName}
               </span>
