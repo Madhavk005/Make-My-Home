@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Tabs, formatDate, formatMoney } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type Detail = {
   project: {
@@ -47,29 +48,33 @@ export function ProjectWorkspace({ id, canWrite }: { id: string; canWrite: boole
   const [memberForm, setMemberForm] = useState({ employeeId: "", roleOnProject: "member" });
   const [docForm, setDocForm] = useState({ title: "", documentType: "site_photo", notes: "", file: null as File | null });
 
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const response = await fetch(`/api/admin/projects/${id}/workspace`, { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as Detail & { error?: string };
       if (!response.ok) throw new Error(payload.error || "Could not load project.");
       setData(payload);
-      setForm({
-        title: payload.project.title, status: payload.project.status,
-        progressPercent: String(payload.project.progressPercent),
-        budgetRupees: (payload.project.budgetPaise / 100).toString(),
-        startDate: payload.project.startDate ?? "", estimatedEndDate: payload.project.estimatedEndDate ?? "",
-        assignedManagerEmail: payload.project.assignedManagerEmail ?? "", notes: payload.project.notes ?? "",
-      });
+      if (!silent) {
+        setForm({
+          title: payload.project.title, status: payload.project.status,
+          progressPercent: String(payload.project.progressPercent),
+          budgetRupees: (payload.project.budgetPaise / 100).toString(),
+          startDate: payload.project.startDate ?? "", estimatedEndDate: payload.project.estimatedEndDate ?? "",
+          assignedManagerEmail: payload.project.assignedManagerEmail ?? "", notes: payload.project.notes ?? "",
+        });
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load project.");
-    } finally { setLoading(false); }
+    } finally { if (!silent) setLoading(false); }
   }, [id]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   useEffect(() => {
     fetch("/api/admin/employees?pageSize=100", { cache: "no-store" })

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Pagination, Tabs, formatDate } from "./ui";
 import { SummaryCard } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type EmployeeRow = {
   id: string;
@@ -54,9 +55,11 @@ export function EmployeesManager({ canWrite }: { canWrite: boolean }) {
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
       if (search.trim()) params.set("search", search.trim());
@@ -76,7 +79,7 @@ export function EmployeesManager({ canWrite }: { canWrite: boolean }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load employees.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, search, status]);
 
@@ -84,6 +87,8 @@ export function EmployeesManager({ canWrite }: { canWrite: boolean }) {
     const timer = window.setTimeout(load, 220);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   function openEmployee(employee?: EmployeeRow) {
     if (employee) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useLiveRefresh } from "./live-refresh";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Tabs, formatDate } from "./ui";
 
 type Detail = {
@@ -40,26 +41,30 @@ export function EnquiryCrmPanel({ id, canWrite }: { id: string; canWrite: boolea
   const [followupForm, setFollowupForm] = useState({ dueAt: "", channel: "call", note: "", assignedTo: "" });
   const [modalError, setModalError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const response = await fetch(`/api/admin/crm/enquiries/${id}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as Detail & { error?: string };
       if (!response.ok) throw new Error(payload.error || "Could not load CRM data.");
       setData(payload);
-      setForm({
-        status: payload.enquiry.status,
-        priority: payload.enquiry.priority,
-        assignedTo: payload.enquiry.assignedTo ?? "",
-        adminNotes: payload.enquiry.adminNotes ?? "",
-        lostReason: payload.enquiry.lostReason ?? "",
-        followUpAt: payload.enquiry.followUpAt ? payload.enquiry.followUpAt.slice(0, 16) : "",
-      });
+      if (!silent) {
+        setForm({
+          status: payload.enquiry.status,
+          priority: payload.enquiry.priority,
+          assignedTo: payload.enquiry.assignedTo ?? "",
+          adminNotes: payload.enquiry.adminNotes ?? "",
+          lostReason: payload.enquiry.lostReason ?? "",
+          followUpAt: payload.enquiry.followUpAt ? payload.enquiry.followUpAt.slice(0, 16) : "",
+        });
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load CRM data.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [id]);
 
@@ -67,6 +72,8 @@ export function EnquiryCrmPanel({ id, canWrite }: { id: string; canWrite: boolea
     const timer = window.setTimeout(load, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   if (loading && !data) return <div className="card card-body admin-empty">Loading CRM workspace…</div>;
   if (error && !data) return <ErrorAlert message={error} />;

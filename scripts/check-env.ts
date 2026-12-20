@@ -42,6 +42,12 @@ if (production) {
     errors.push("BETTER_AUTH_SECRET must contain at least 32 characters.");
   }
 
+  if ((process.env.FINANCIAL_ENCRYPTION_KEY?.trim().length ?? 0) < 32) {
+    errors.push(
+      "FINANCIAL_ENCRYPTION_KEY must contain at least 32 characters. It encrypts bank account numbers at rest and must never be exposed to the browser.",
+    );
+  }
+
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (databaseUrl) {
     try {

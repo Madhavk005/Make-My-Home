@@ -19,12 +19,15 @@ export default async function ProtectedAdminLayout({
       ? context.roles.join(", ")
       : "Admin";
 
+  const currentYear = new Date().getFullYear();
+
   return (
     <AdminShell
       user={context.session.user}
       permissions={Array.from(context.permissions)}
       isSuperAdmin={context.isSuperAdmin}
       roleLabel={roleLabel}
+      currentYear={currentYear}
     >
       {children}
     </AdminShell>

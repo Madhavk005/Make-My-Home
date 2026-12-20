@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AdminSidebar } from "./admin-sidebar";
 import { AdminHeader } from "./admin-header";
+import { AdminLiveRefresh } from "./admin-live-refresh";
 
 export function AdminShell({
   children,
@@ -10,12 +11,14 @@ export function AdminShell({
   permissions,
   isSuperAdmin,
   roleLabel,
+  currentYear,
 }: {
   children: ReactNode;
   user: { name?: string | null; email?: string | null };
   permissions: string[];
   isSuperAdmin: boolean;
   roleLabel: string;
+  currentYear: number;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -50,11 +53,13 @@ export function AdminShell({
 
   return (
     <div className={`admin-shell${collapsed ? " sidebar-collapsed" : ""}`}>
+      <AdminLiveRefresh />
       <AdminSidebar
         permissions={permissions}
         isSuperAdmin={isSuperAdmin}
         collapsed={collapsed}
         mobileOpen={mobileOpen}
+        currentYear={currentYear}
         onNavigate={() => setMobileOpen(false)}
       />
       <div className="admin-main">

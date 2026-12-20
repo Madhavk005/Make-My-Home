@@ -6,6 +6,7 @@ import {
   syncOpenPayment,
 } from "@/lib/quote-payments";
 import { isPaymentCheckoutAvailable } from "@/lib/payments/provider";
+import { getPublicDirectUpiConfig, isDirectUpiAvailable } from "@/lib/direct-upi";
 import { markQuotationViewed } from "@/lib/quotations";
 
 export const runtime = "nodejs";
@@ -36,6 +37,34 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
       ? await syncOpenPayment(quote).catch(() => quote.payment)
       : quote.payment;
 
+  const publicUpiConfig = getPublicDirectUpiConfig();
+  const paymentSummary = payment
+    ? {
+        id: payment.id,
+        provider: payment.provider,
+        providerPaymentId: payment.providerPaymentId,
+        amount: payment.amount,
+        amountPaise: payment.amountPaise,
+        status: payment.status,
+        logicalState: payment.logicalState,
+        method: payment.method,
+        utr: payment.utr,
+        checkoutUrl: payment.checkoutUrl,
+        scheduleId: payment.scheduleId,
+        scheduleLabel: payment.scheduleLabel,
+        paymentReference: payment.paymentReference,
+        gatewayStatus: payment.gatewayStatus,
+        failureReason: payment.failureReason,
+        cancelledAt: payment.cancelledAt,
+        clarificationRequestedAt: payment.clarificationRequestedAt,
+        clarificationNote: payment.clarificationNote,
+        utrSubmittedAt: payment.utrSubmittedAt,
+        createdAt: payment.createdAt,
+        confirmedAt: payment.confirmedAt,
+        directUpi: payment.directUpi,
+      }
+    : null;
+
   return NextResponse.json({
     reference: quote.reference,
     quoteAmount: quote.quoteAmount,
@@ -46,6 +75,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     checkoutBlockReason: quote.checkoutBlockReason,
     quotation: quote.quotation,
     checkoutAvailable: isPaymentCheckoutAvailable(),
+    directUpiAvailable: isDirectUpiAvailable(),
+    publicUpiConfig: publicUpiConfig
+      ? { vpa: publicUpiConfig.vpa, payeeName: publicUpiConfig.payeeName }
+      : null,
     paidAmount: quote.paidPaise / 100,
     outstandingAmount: quote.outstandingPaise / 100,
     nextScheduleId: quote.nextSchedule?.id ?? null,
@@ -59,16 +92,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
       dueDate: schedule.dueDate,
       enabledAt: schedule.enabledAt,
     })),
-    payment: payment
-      ? {
-          status: payment.status,
-          amount: payment.amount,
-          amountPaise: payment.amountPaise,
-          scheduleId: payment.scheduleId,
-          scheduleLabel: payment.scheduleLabel,
-          utr: payment.utr,
-          confirmedAt: payment.confirmedAt,
-        }
-      : null,
+    payment: paymentSummary,
   });
 }

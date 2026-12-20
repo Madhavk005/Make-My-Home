@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Pagination, Tabs, formatMoney } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type VendorRow = {
   id: string; vendorCode: string | null; name: string; contactPerson: string | null; phone: string | null;
@@ -70,8 +71,8 @@ export function ProcurementManager({ canWrite }: { canWrite: boolean }) {
   const [paymentBill, setPaymentBill] = useState<BillRow | null>(null);
   const [paymentForm, setPaymentForm] = useState({ amountRupees: "", method: "bank_transfer", reference: "", notes: "" });
 
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(""); }
     try {
       if (tab === "vendors") {
         const response = await fetch(`/api/admin/vendors?page=${vendorPage}&pageSize=${PAGE_SIZE}`, { cache: "no-store" });
@@ -97,13 +98,15 @@ export function ProcurementManager({ canWrite }: { canWrite: boolean }) {
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load procurement data.");
-    } finally { setLoading(false); }
+    } finally { if (!silent) setLoading(false); }
   }, [tab, vendorPage, poPage, billPage, quotePage]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 180);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   useEffect(() => {
     fetch("/api/admin/vendors?pageSize=100", { cache: "no-store" })

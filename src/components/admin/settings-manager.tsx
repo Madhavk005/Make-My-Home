@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Tabs, formatDate } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type BusinessProfile = {
   legalName: string; gstin: string; pan: string; phone: string; email: string;
@@ -64,9 +65,11 @@ export function BusinessSettingsManager() {
   const [branchForm, setBranchForm] = useState(emptyBranch);
   const [modalError, setModalError] = useState("");
 
-  const loadSettings = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadSettings = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const response = await fetch("/api/admin/settings/business", { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as BusinessData & { error?: string };
@@ -75,12 +78,12 @@ export function BusinessSettingsManager() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load business settings.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
-  const loadBranches = useCallback(async () => {
-    setBranchesLoading(true);
+  const loadBranches = useCallback(async (silent = false) => {
+    if (!silent) setBranchesLoading(true);
     try {
       const response = await fetch("/api/admin/settings/branches?pageSize=100", { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as { items?: BranchRow[]; error?: string };
@@ -89,7 +92,7 @@ export function BusinessSettingsManager() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load branches.");
     } finally {
-      setBranchesLoading(false);
+      if (!silent) setBranchesLoading(false);
     }
   }, []);
 
@@ -100,6 +103,8 @@ export function BusinessSettingsManager() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadSettings, loadBranches]);
+
+  useLiveRefresh(() => Promise.all([loadSettings(true), loadBranches(true)]).then(() => undefined));
 
   function updateSection<K extends SettingKey>(key: K, patch: Partial<BusinessData["settings"][K]>) {
     setData((current) => current ? {

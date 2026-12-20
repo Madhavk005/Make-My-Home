@@ -47,6 +47,16 @@ export type PermissionKey =
   | "marketing:write"
   | "reports:view"
   | "reports:export"
+  | "bank_accounts:view"
+  | "bank_accounts:add"
+  | "bank_accounts:edit"
+  | "bank_accounts:verify"
+  | "bank_accounts:activate"
+  | "bank_accounts:change_primary"
+  | "settlements:view"
+  | "settlements:manage"
+  | "finance:export"
+  | "reconciliation:resolve"
   | "settings:manage"
   | "users:manage"
   | "roles:manage"
@@ -96,6 +106,16 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   "marketing:write",
   "reports:view",
   "reports:export",
+  "bank_accounts:view",
+  "bank_accounts:add",
+  "bank_accounts:edit",
+  "bank_accounts:verify",
+  "bank_accounts:activate",
+  "bank_accounts:change_primary",
+  "settlements:view",
+  "settlements:manage",
+  "finance:export",
+  "reconciliation:resolve",
   "settings:manage",
   "users:manage",
   "roles:manage",
@@ -206,6 +226,16 @@ export const ROLE_PERMISSION_DEFAULTS: Record<RoleKey, PermissionKey[]> = {
     "procurement:read",
     "reports:view",
     "reports:export",
+    "bank_accounts:view",
+    "bank_accounts:add",
+    "bank_accounts:edit",
+    "bank_accounts:verify",
+    "bank_accounts:activate",
+    "bank_accounts:change_primary",
+    "settlements:view",
+    "settlements:manage",
+    "finance:export",
+    "reconciliation:resolve",
     "audit:view",
   ],
   project_manager: [

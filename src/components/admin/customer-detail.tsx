@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useLiveRefresh } from "./live-refresh";
 import {
   EmptyRow,
   ErrorAlert,
@@ -60,9 +61,11 @@ export function CustomerDetail({ id, canWrite }: { id: string; canWrite: boolean
   });
   const [docForm, setDocForm] = useState({ title: "", documentType: "kyc", notes: "", file: null as File | null });
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const response = await fetch(`/api/admin/customers/${id}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as Detail & { error?: string };
@@ -71,7 +74,7 @@ export function CustomerDetail({ id, canWrite }: { id: string; canWrite: boolean
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load customer.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [id]);
 
@@ -79,6 +82,8 @@ export function CustomerDetail({ id, canWrite }: { id: string; canWrite: boolean
     const timer = window.setTimeout(load, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   if (loading && !data) return <div className="admin-empty">Loading customer…</div>;
   if (error && !data) return <ErrorAlert message={error} />;

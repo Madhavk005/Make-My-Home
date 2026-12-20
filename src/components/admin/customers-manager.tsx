@@ -11,6 +11,7 @@ import {
   formatMoney,
   formatDate,
 } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 export type CustomerListItem = {
   id: string;
@@ -60,9 +61,11 @@ export function CustomersManager({ canWrite }: { canWrite: boolean }) {
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
       if (search.trim()) params.set("search", search.trim());
@@ -82,7 +85,7 @@ export function CustomersManager({ canWrite }: { canWrite: boolean }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load customers.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, search, status, segment]);
 
@@ -90,6 +93,8 @@ export function CustomersManager({ canWrite }: { canWrite: boolean }) {
     const timer = window.setTimeout(load, 220);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   async function createCustomer(event: React.FormEvent) {
     event.preventDefault();

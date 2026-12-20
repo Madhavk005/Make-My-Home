@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "./admin/status-badge";
+import { useLiveRefresh } from "./admin/live-refresh";
 
 type Item = {
   productName: string;
@@ -32,12 +33,15 @@ export function AdminEnquiries() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const response = await fetch(`/api/enquiries/list?status=${filter}`);
-    const data = await response.json();
-    setEnquiries(data.enquiries ?? []);
-    setLoading(false);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const response = await fetch(`/api/enquiries/list?status=${filter}`, { cache: "no-store" });
+      const data = await response.json();
+      setEnquiries(data.enquiries ?? []);
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, [filter]);
 
   useEffect(() => {
@@ -46,6 +50,8 @@ export function AdminEnquiries() {
     }, 0);
     return () => window.clearTimeout(id);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   const filtered = enquiries.filter((enquiry) => {
     if (!search.trim()) return true;

@@ -7,6 +7,7 @@ import {
   PROJECT_STATUS_LABELS,
   type ProjectStatus,
 } from "@/lib/project-core";
+import { useLiveRefresh } from "./admin/live-refresh";
 
 type ProjectSummary = {
   id: string;
@@ -70,9 +71,11 @@ export function AdminProjects() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const response = await fetch(
         `/api/admin/projects?status=${encodeURIComponent(filter)}`,
@@ -87,7 +90,7 @@ export function AdminProjects() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load projects.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filter]);
 
@@ -95,6 +98,8 @@ export function AdminProjects() {
     const id = window.setTimeout(load, 0);
     return () => window.clearTimeout(id);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   function applyDetail(project: ProjectDetail) {
     setDetail(project);
@@ -198,7 +203,7 @@ export function AdminProjects() {
             </option>
           ))}
         </select>
-        <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
+        <button type="button" className="btn btn-secondary" onClick={() => void load()} disabled={loading}>
           Refresh
         </button>
       </div>

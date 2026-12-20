@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Pagination, formatDate, formatMoney } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type EnquiryRow = {
   id: string;
@@ -70,9 +71,11 @@ export function EnquiryCrm({ canWrite }: { canWrite: boolean }) {
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
       if (search.trim()) params.set("search", search.trim());
@@ -87,7 +90,7 @@ export function EnquiryCrm({ canWrite }: { canWrite: boolean }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load enquiries.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, search, status, priority, source]);
 
@@ -95,6 +98,8 @@ export function EnquiryCrm({ canWrite }: { canWrite: boolean }) {
     const timer = window.setTimeout(load, 220);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   async function createEnquiry(event: React.FormEvent) {
     event.preventDefault();

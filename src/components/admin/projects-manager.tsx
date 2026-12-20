@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Pagination, formatMoney } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type Row = {
   id: string;
@@ -37,8 +38,8 @@ export function ProjectsManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
       if (search.trim()) params.set("search", search.trim());
@@ -49,13 +50,15 @@ export function ProjectsManager() {
       setItems(data.items ?? []); setTotal(data.total ?? 0);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load projects.");
-    } finally { setLoading(false); }
+    } finally { if (!silent) setLoading(false); }
   }, [page, search, status]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 220);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   return (
     <>

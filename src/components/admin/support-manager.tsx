@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Pagination, Tabs, formatDate } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type TicketRow = {
   id: string;
@@ -67,9 +68,11 @@ export function SupportManager({ canWrite }: { canWrite: boolean }) {
   const [feedbackTotal, setFeedbackTotal] = useState(0);
   const [feedbackPage, setFeedbackPage] = useState(1);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
       if (search.trim()) params.set("search", search.trim());
@@ -83,7 +86,7 @@ export function SupportManager({ canWrite }: { canWrite: boolean }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load tickets.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, search, status, priority]);
 
@@ -105,6 +108,12 @@ export function SupportManager({ canWrite }: { canWrite: boolean }) {
     const timer = window.setTimeout(loadFeedback, 0);
     return () => window.clearTimeout(timer);
   }, [tab, loadFeedback]);
+
+  useLiveRefresh(() => {
+    const jobs: Array<Promise<unknown>> = [load(true)];
+    if (tab === "feedback") jobs.push(loadFeedback());
+    return Promise.all(jobs).then(() => undefined);
+  });
 
   async function openDetail(id: string) {
     setDetailLoading(true);

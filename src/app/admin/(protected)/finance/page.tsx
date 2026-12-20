@@ -17,9 +17,20 @@ export default async function AdminFinancePage() {
         title="Finance & Invoices"
         description="Invoices, refunds, payment reconciliation and receivables at a glance."
         actions={
-          <Link href="/admin/payments" className="btn btn-primary">
-            Payments & verification
-          </Link>
+          <div className="d-flex flex-wrap gap-2">
+            <Link href="/admin/finance/overview" className="btn btn-outline-secondary">
+              Financial overview
+            </Link>
+            <Link href="/admin/finance/bank-accounts" className="btn btn-outline-secondary">
+              Bank accounts
+            </Link>
+            <Link href="/admin/finance/settlements" className="btn btn-outline-secondary">
+              Settlements
+            </Link>
+            <Link href="/admin/payments" className="btn btn-primary">
+              Payments & verification
+            </Link>
+          </div>
         }
       />
       <div className="row row-cards mb-3">

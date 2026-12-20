@@ -9,6 +9,7 @@ import { isCategoryLevel } from "@/lib/category-validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 function parseInput(body: unknown): CategoryAdminInput | null {
   if (!body || typeof body !== "object") return null;

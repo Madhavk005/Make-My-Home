@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Modal, NoticeAlert, Pagination, Tabs, formatDate, formatMoney } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type CampaignRow = {
   id: string; name: string; channel: string; status: string; budgetPaise: number;
@@ -75,21 +76,23 @@ export function MarketingManager({ canWrite }: { canWrite: boolean }) {
     setReferrals(data.items ?? []); setReferralTotal(data.total ?? 0);
   }, [referralPage]);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(""); }
     try {
       if (tab === "campaigns") await loadCampaigns();
       else if (tab === "discounts") await loadDiscounts();
       else await loadReferrals();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load marketing data.");
-    } finally { setLoading(false); }
+    } finally { if (!silent) setLoading(false); }
   }, [tab, loadCampaigns, loadDiscounts, loadReferrals]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 180);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   async function createCampaign(event: React.FormEvent) {
     event.preventDefault(); setSaving(true); setModalError("");

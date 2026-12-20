@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyRow, ErrorAlert, Pagination, Tabs, formatDate, formatMoney } from "./ui";
+import { useLiveRefresh } from "./live-refresh";
 
 type InvoiceRow = {
   id: string;
@@ -53,9 +54,11 @@ export function FinanceManager() {
   const [refundLoading, setRefundLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadInvoices = useCallback(async () => {
-    setInvoiceLoading(true);
-    setError("");
+  const loadInvoices = useCallback(async (silent = false) => {
+    if (!silent) {
+      setInvoiceLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ page: String(invoicePage), pageSize: String(PAGE_SIZE) });
       if (invoiceSearch.trim()) params.set("search", invoiceSearch.trim());
@@ -68,13 +71,15 @@ export function FinanceManager() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load invoices.");
     } finally {
-      setInvoiceLoading(false);
+      if (!silent) setInvoiceLoading(false);
     }
   }, [invoicePage, invoiceSearch, docType]);
 
-  const loadRefunds = useCallback(async () => {
-    setRefundLoading(true);
-    setError("");
+  const loadRefunds = useCallback(async (silent = false) => {
+    if (!silent) {
+      setRefundLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ page: String(refundPage), pageSize: String(PAGE_SIZE) });
       if (refundStatus) params.set("status", refundStatus);
@@ -86,7 +91,7 @@ export function FinanceManager() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load refunds.");
     } finally {
-      setRefundLoading(false);
+      if (!silent) setRefundLoading(false);
     }
   }, [refundPage, refundStatus]);
 
@@ -100,6 +105,11 @@ export function FinanceManager() {
     const timer = window.setTimeout(loadRefunds, 0);
     return () => window.clearTimeout(timer);
   }, [tab, loadRefunds]);
+
+  useLiveRefresh(() => {
+    if (tab === "invoices") return loadInvoices(true);
+    return loadRefunds(true);
+  });
 
   return (
     <>

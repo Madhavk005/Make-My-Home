@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StatusBadge } from "./admin/status-badge";
+import { useLiveRefresh } from "./admin/live-refresh";
 
 type PaymentStatus = "pending" | "review" | "paid" | "failed" | "refunded";
 
@@ -72,8 +73,8 @@ export function AdminPayments() {
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const response = await fetch(`/api/admin/payments?status=${encodeURIComponent(filter)}`, {
         cache: "no-store",
@@ -84,7 +85,7 @@ export function AdminPayments() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load payments.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filter]);
 
@@ -92,6 +93,8 @@ export function AdminPayments() {
     const id = window.setTimeout(load, 0);
     return () => window.clearTimeout(id);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   const filtered = useMemo(() => {
     if (!search.trim()) return payments;
@@ -275,7 +278,7 @@ export function AdminPayments() {
             </option>
           ))}
         </select>
-        <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
+        <button type="button" className="btn btn-secondary" onClick={() => void load()} disabled={loading}>
           Refresh
         </button>
       </div>

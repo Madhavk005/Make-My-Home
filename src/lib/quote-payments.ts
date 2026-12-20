@@ -30,6 +30,13 @@ import { createNotification } from "./notifications";
 import { ensureProjectForOrder } from "./projects";
 import { isQuotationCheckoutEligible } from "./quotation-core";
 import { getQuotationByEnquiryId, type QuotationRecord } from "./quotations";
+import {
+  buildDirectUpiAttemptView,
+  DIRECT_UPI_PROVIDER,
+  mapDirectUpiLogicalState,
+  type DirectUpiAttemptView,
+  type DirectUpiLogicalState,
+} from "./direct-upi-core";
 import type { YoupiWebhookPayload } from "./youpi";
 
 const UUID_PATTERN =
@@ -45,17 +52,28 @@ export function isUuid(value: string): boolean {
 
 export type QuotePaymentSummary = {
   id: string;
+  provider: string | null;
   providerPaymentId: string | null;
   amount: number;
   amountPaise: number;
   status: LocalPaymentStatus;
+  logicalState: DirectUpiLogicalState;
   method: string | null;
   utr: string | null;
   checkoutUrl: string | null;
   scheduleId: string | null;
   scheduleLabel: string | null;
+  paymentReference: string | null;
+  gatewayStatus: string | null;
+  failureReason: string | null;
+  cancelledAt: string | null;
+  clarificationRequestedAt: string | null;
+  clarificationNote: string | null;
+  utrSubmittedAt: string | null;
   createdAt: string;
   confirmedAt: string | null;
+  /** Full direct-UPI lifecycle details when provider = direct_upi. */
+  directUpi: DirectUpiAttemptView | null;
 };
 
 export type QuoteRecord = {
@@ -155,30 +173,99 @@ function mapPaymentRow(row: Record<string, unknown>): QuotePaymentSummary {
     row.amount_paise === null || row.amount_paise === undefined
       ? Math.round(Number(row.amount) * 100)
       : Number(row.amount_paise);
+  const status = row.status as LocalPaymentStatus;
+  const provider = row.provider ? String(row.provider) : null;
+  const createdAt = new Date(row.created_at as string).toISOString();
+  const cancelledAt = row.cancelled_at
+    ? new Date(row.cancelled_at as string).toISOString()
+    : null;
+  const clarificationRequestedAt = row.clarification_requested_at
+    ? new Date(row.clarification_requested_at as string).toISOString()
+    : null;
+  const confirmationAt = row.confirmed_at
+    ? new Date(row.confirmed_at as string).toISOString()
+    : null;
+  const utrSubmittedAt = row.utr_submitted_at
+    ? new Date(row.utr_submitted_at as string).toISOString()
+    : null;
+  const hasPendingRefund = Boolean(row.has_pending_refund);
+  const logicalState = mapDirectUpiLogicalState({
+    status,
+    cancelledAt,
+    hasPendingRefund,
+  });
+  const paymentReference = row.provider_order_id ? String(row.provider_order_id) : null;
+  const upiUri = row.checkout_url ? String(row.checkout_url) : null;
+  const directUpi =
+    provider === DIRECT_UPI_PROVIDER
+      ? buildDirectUpiAttemptView({
+          paymentId: String(row.id),
+          orderId: row.order_id ? String(row.order_id) : null,
+          scheduleId: row.schedule_id ? String(row.schedule_id) : null,
+          paymentReference,
+          providerPaymentId: row.provider_payment_id
+            ? String(row.provider_payment_id)
+            : null,
+          amountPaise,
+          rawStatus: status,
+          hasPendingRefund,
+          cancelledAt,
+          utr: row.utr ? String(row.utr) : null,
+          upiUri,
+          upiVpa: row.upi_vpa ? String(row.upi_vpa) : null,
+          payeeName: row.upi_payee_name ? String(row.upi_payee_name) : null,
+          gatewayStatus: row.gateway_status ? String(row.gateway_status) : null,
+          failureReason: row.failure_reason ? String(row.failure_reason) : null,
+          clarificationRequestedAt,
+          clarificationNote: row.clarification_note
+            ? String(row.clarification_note)
+            : null,
+          createdAt,
+          utrSubmittedAt,
+          confirmedAt: confirmationAt,
+        })
+      : null;
 
   return {
     id: String(row.id),
+    provider,
     providerPaymentId: row.provider_payment_id ? String(row.provider_payment_id) : null,
     amount: Number(row.amount),
     amountPaise,
-    status: row.status as LocalPaymentStatus,
+    status,
+    logicalState,
     method: row.method ? String(row.method) : null,
     utr: row.utr ? String(row.utr) : null,
-    checkoutUrl: row.checkout_url ? String(row.checkout_url) : null,
+    checkoutUrl: upiUri,
     scheduleId: row.schedule_id ? String(row.schedule_id) : null,
     scheduleLabel: row.schedule_label ? String(row.schedule_label) : null,
-    createdAt: new Date(row.created_at as string).toISOString(),
-    confirmedAt: row.confirmed_at
-      ? new Date(row.confirmed_at as string).toISOString()
+    paymentReference,
+    gatewayStatus: row.gateway_status ? String(row.gateway_status) : null,
+    failureReason: row.failure_reason ? String(row.failure_reason) : null,
+    cancelledAt,
+    clarificationRequestedAt,
+    clarificationNote: row.clarification_note
+      ? String(row.clarification_note)
       : null,
+    utrSubmittedAt,
+    createdAt,
+    confirmedAt: confirmationAt,
+    directUpi,
   };
 }
 
 async function loadLatestPayment(enquiryId: string): Promise<QuotePaymentSummary | null> {
   const result = await pool.query(
-    `SELECT p.id, p.provider_payment_id, p.amount, p.amount_paise, p.status, p.method,
-            p.utr, p.checkout_url, p.schedule_id, p.created_at, p.confirmed_at,
-            s.label AS schedule_label
+    `SELECT p.id, p.order_id, p.provider, p.provider_payment_id, p.provider_order_id,
+            p.amount, p.amount_paise, p.status, p.method, p.utr, p.checkout_url,
+            p.gateway_status, p.failure_reason, p.upi_vpa, p.upi_payee_name,
+            p.cancelled_at, p.clarification_requested_at, p.clarification_note,
+            p.utr_submitted_at, p.schedule_id, p.created_at, p.confirmed_at,
+            s.label AS schedule_label,
+            EXISTS (
+              SELECT 1 FROM payment_refunds r
+               WHERE r.payment_id = p.id AND r.status IN ('requested', 'approved')
+            ) AS has_pending_refund
        FROM payments p
        JOIN orders o ON o.id = p.order_id
        LEFT JOIN payment_schedules s ON s.id = p.schedule_id
@@ -198,7 +285,7 @@ async function loadLatestPayment(enquiryId: string): Promise<QuotePaymentSummary
  * An advisory lock serialises concurrent first attempts. The unique index on
  * `orders(enquiry_id)` is the database-level backstop.
  */
-async function ensureOrder(quote: QuoteRecord): Promise<string> {
+export async function ensureQuotePaymentOrder(quote: QuoteRecord): Promise<string> {
   if (quote.quoteAmountPaise <= 0) {
     throw new Error("This quotation has no approved amount.");
   }
@@ -384,7 +471,7 @@ export async function startQuotePayment(input: {
     );
   }
 
-  const orderId = await ensureOrder(quote);
+  const orderId = await ensureQuotePaymentOrder(quote);
   await ensureDefaultSchedule({
     enquiryId: quote.id,
     amountPaise: quote.quoteAmountPaise,
@@ -509,6 +596,9 @@ export async function startQuotePayment(input: {
 export async function syncOpenPayment(quote: QuoteRecord): Promise<QuotePaymentSummary | null> {
   const payment = quote.payment;
   if (!payment || !payment.providerPaymentId) return payment;
+  // Direct UPI is fulfilled by a bank credit verified by an operator, not by a
+  // gateway status poll. Never call a gateway for these attempts.
+  if (payment.provider === DIRECT_UPI_PROVIDER) return payment;
   if (payment.status !== "pending" && payment.status !== "review") return payment;
   if (!isPaymentCheckoutAvailable()) return payment;
 
@@ -708,7 +798,7 @@ export async function applyYoupiWebhook(
   }
 }
 
-type SettlementResult = {
+export type SettlementResult = {
   invoiceId: string;
   projectId: string;
   fullySettled: boolean;
@@ -732,7 +822,7 @@ type SettlementResult = {
  * paid without the documents and project that make that state usable. The
  * function is safe to call more than once because each step is idempotent.
  */
-async function finalizeSettlement(
+export async function finalizeVerifiedSettlement(
   client: PoolClient,
   paymentId: string,
   actorEmail: string,
@@ -858,6 +948,23 @@ async function finalizeSettlement(
   };
 }
 
+/** Sends the post-commit customer notification for a verified settlement. */
+export function notifyPaymentSettled(result: SettlementResult): void {
+  void createNotification({
+    userId: result.notification.userId,
+    customerId: result.notification.customerId,
+    recipientEmail: result.notification.customerEmail,
+    eventType: result.fullySettled ? "order_confirmed" : "payment_successful",
+    title: result.fullySettled
+      ? `Payment verified & order confirmed (${result.notification.reference})`
+      : `Milestone payment verified (${result.notification.reference})`,
+    message: `Payment of ₹${paiseToRupees(result.notification.amountPaise)} has been verified. Your receipt and project status are available in your dashboard.`,
+    link: result.notification.quoteToken
+      ? `/quote/${result.notification.quoteToken}`
+      : "/account",
+  });
+}
+
 export type AdminPayment = QuotePaymentSummary & {
   orderId: string;
   enquiryId: string;
@@ -899,12 +1006,18 @@ export async function loadAdminPayments(filter: {
   values.push(Math.min(filter.limit ?? 100, 200));
 
   const result = await pool.query(
-    `SELECT p.id, p.order_id, p.provider_payment_id, p.amount, p.amount_paise,
-            p.status, p.method, p.utr, p.checkout_url, p.schedule_id,
-            p.created_at, p.confirmed_at,
+    `SELECT p.id, p.order_id, p.provider, p.provider_payment_id, p.provider_order_id,
+            p.amount, p.amount_paise, p.status, p.method, p.utr, p.checkout_url,
+            p.gateway_status, p.failure_reason, p.upi_vpa, p.upi_payee_name,
+            p.cancelled_at, p.clarification_requested_at, p.clarification_note,
+            p.utr_submitted_at, p.schedule_id, p.created_at, p.confirmed_at,
             p.reconciliation_status, p.bank_reference, p.reconciliation_notes,
             s.label AS schedule_label, s.sequence AS schedule_sequence,
             o.enquiry_id, e.reference, e.customer_name, e.customer_phone,
+            EXISTS (
+              SELECT 1 FROM payment_refunds r
+               WHERE r.payment_id = p.id AND r.status IN ('requested', 'approved')
+            ) AS has_pending_refund,
             (SELECT i.id FROM invoices i WHERE i.payment_id = p.id LIMIT 1) AS invoice_id,
             (SELECT json_build_object(
                       'id', r.id,
@@ -978,7 +1091,7 @@ export async function confirmPayment(input: {
     await client.query("BEGIN");
 
     const found = await client.query(
-      `SELECT p.id, p.order_id, p.status, p.amount, p.utr, p.method, p.schedule_id
+      `SELECT p.id, p.order_id, p.provider, p.status, p.amount, p.utr, p.method, p.schedule_id
          FROM payments p
         WHERE p.id = $1
         FOR UPDATE`,
@@ -991,6 +1104,18 @@ export async function confirmPayment(input: {
     }
 
     const payment = found.rows[0];
+
+    // Direct-UPI attempts must always pass through the evidence-backed
+    // verification queue (UTR + actual credited amount + SBI reference +
+    // statement evidence). This legacy confirmation path must never bypass it.
+    if (payment.provider === DIRECT_UPI_PROVIDER) {
+      await client.query("ROLLBACK");
+      throw new QuotePaymentError(
+        "Direct UPI payments must be verified with bank-credit evidence in the direct UPI verification queue.",
+        "DIRECT_UPI_VERIFICATION_REQUIRED",
+        409,
+      );
+    }
 
     if (payment.status === "paid") {
       await client.query("ROLLBACK");
@@ -1030,7 +1155,7 @@ export async function confirmPayment(input: {
           WHERE id = $1`,
         [payment.id, input.actorEmail],
       );
-      settlement = await finalizeSettlement(client, String(payment.id), input.actorEmail);
+      settlement = await finalizeVerifiedSettlement(client, String(payment.id), input.actorEmail);
     } else {
       await client.query(
         `UPDATE payments
@@ -1072,20 +1197,7 @@ export async function confirmPayment(input: {
   }
 
   if (settlement) {
-    const result = settlement;
-    void createNotification({
-      userId: result.notification.userId,
-      customerId: result.notification.customerId,
-      recipientEmail: result.notification.customerEmail,
-      eventType: result.fullySettled ? "order_confirmed" : "payment_successful",
-      title: result.fullySettled
-        ? `Payment verified & order confirmed (${result.notification.reference})`
-        : `Milestone payment verified (${result.notification.reference})`,
-      message: `Payment of ₹${paiseToRupees(result.notification.amountPaise)} has been verified. Your receipt and project status are available in your dashboard.`,
-      link: result.notification.quoteToken
-        ? `/quote/${result.notification.quoteToken}`
-        : "/account",
-    });
+    notifyPaymentSettled(settlement);
   }
 
   return { status: input.decision === "verified" ? "paid" : "failed" };

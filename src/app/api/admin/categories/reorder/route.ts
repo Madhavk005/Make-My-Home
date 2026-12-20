@@ -4,6 +4,7 @@ import { reorderCategories } from "@/lib/admin-categories";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const auth = await requireAdminPermissionApi("categories:write");

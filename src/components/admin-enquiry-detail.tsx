@@ -90,8 +90,8 @@ type LoadedData = {
 
 async function fetchEnquiry(id: string): Promise<LoadedData> {
   const [enquiryResponse, paymentResponse] = await Promise.all([
-    fetch(`/api/enquiries/${id}`),
-    fetch(`/api/admin/payments?enquiryId=${encodeURIComponent(id)}`),
+    fetch(`/api/enquiries/${id}`, { cache: "no-store" }),
+    fetch(`/api/admin/payments?enquiryId=${encodeURIComponent(id)}`, { cache: "no-store" }),
   ]);
 
   const enquiryData = enquiryResponse.ok ? ((await enquiryResponse.json()) as Enquiry) : null;

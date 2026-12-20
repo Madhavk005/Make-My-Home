@@ -9,6 +9,11 @@ import { pool } from "@/lib/db";
 import { formatINR } from "@/lib/format";
 import { getLocale } from "@/lib/locale";
 import { isPaymentCheckoutAvailable } from "@/lib/payments/provider";
+import {
+  generateUpiQrDataUrl,
+  getPublicDirectUpiConfig,
+  isDirectUpiAvailable,
+} from "@/lib/direct-upi";
 import { isQuoteToken, loadQuoteByToken, syncOpenPayment } from "@/lib/quote-payments";
 import { markQuotationViewed } from "@/lib/quotations";
 import { getSettingWhatsAppNumber } from "@/lib/settings";
@@ -53,6 +58,13 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
     )
     .then((r) => r.rows)
     .catch(() => []);
+
+  const directUpiAvailable = isDirectUpiAvailable();
+  const publicUpiConfig = getPublicDirectUpiConfig();
+  const initialQrDataUrl =
+    payment?.directUpi?.upiUri && payment.status === "pending"
+      ? await generateUpiQrDataUrl(payment.directUpi.upiUri).catch(() => null)
+      : null;
 
   const hi = locale === "hi";
   const businessName = settings?.businessName?.trim() || "Make My Home";
@@ -302,10 +314,13 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
                 dueDate: schedule.dueDate,
                 enabledAt: schedule.enabledAt,
               }))}
-              initialStatus={payment?.status ?? (quote.status === "converted" ? "paid" : null)}
-              initialUtr={payment?.utr ?? null}
+              initialPayment={payment}
+              initialQrDataUrl={initialQrDataUrl}
               initialScheduleId={payment?.scheduleId ?? quote.nextSchedule?.id ?? null}
               checkoutAvailable={isPaymentCheckoutAvailable()}
+              directUpiAvailable={directUpiAvailable}
+              publicUpiVpa={publicUpiConfig?.vpa ?? null}
+              publicUpiPayeeName={publicUpiConfig?.payeeName ?? null}
               locale={locale}
               phoneHref={phoneHref}
             />

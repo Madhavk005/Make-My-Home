@@ -9,16 +9,9 @@ import {
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import type { PermissionKey } from "@/lib/rbac-core";
 
-export class AdminError extends Error {
-  constructor(
-    message: string,
-    readonly httpStatus: number = 400,
-    readonly code: string = "BAD_REQUEST",
-  ) {
-    super(message);
-    this.name = "AdminError";
-  }
-}
+import { AdminError } from "@/lib/admin/errors";
+
+export { AdminError };
 
 export function adminJsonError(error: unknown): NextResponse {
   if (error instanceof AdminError) {

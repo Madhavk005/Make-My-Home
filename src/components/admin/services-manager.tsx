@@ -29,6 +29,14 @@ export function ServicesManager({
   writeConfigured: boolean;
 }) {
   const [services, setServices] = useState(initialServices);
+  const [syncedInitial, setSyncedInitial] = useState(initialServices);
+
+  // Keep server-refreshed data in sync without clobbering local state on every render.
+  if (initialServices !== syncedInitial) {
+    setSyncedInitial(initialServices);
+    setServices(initialServices);
+  }
+
   const [editing, setEditing] = useState<ServiceRow | null>(null);
   const [form, setForm] = useState({ name: "", shortDescription: "", basePrice: "", priceUnit: "", availability: "available", featured: false, order: "0" });
   const [saving, setSaving] = useState(false);

@@ -8,6 +8,7 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
 } from "@/lib/order-core";
+import { useLiveRefresh } from "./admin/live-refresh";
 
 type OrderSummary = {
   id: string;
@@ -101,9 +102,11 @@ export function AdminOrders() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const response = await fetch(
         `/api/admin/orders?status=${encodeURIComponent(filter)}`,
@@ -118,7 +121,7 @@ export function AdminOrders() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load orders.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filter]);
 
@@ -126,6 +129,8 @@ export function AdminOrders() {
     const id = window.setTimeout(load, 0);
     return () => window.clearTimeout(id);
   }, [load]);
+
+  useLiveRefresh(() => load(true));
 
   async function openOrder(orderId: string) {
     setDetailLoading(true);
@@ -215,7 +220,7 @@ export function AdminOrders() {
             </option>
           ))}
         </select>
-        <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
+        <button type="button" className="btn btn-secondary" onClick={() => void load()} disabled={loading}>
           Refresh
         </button>
       </div>

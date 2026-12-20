@@ -22,6 +22,9 @@ import {
   IconSettings,
   IconShieldLock,
   IconHistory,
+  IconBuildingBank,
+  IconArrowsExchange,
+  IconReportMoney,
 } from "@tabler/icons-react";
 
 type NavItem = {
@@ -62,8 +65,11 @@ const NAVIGATION: NavGroup[] = [
   {
     label: "Finance",
     items: [
+      { label: "Financial Overview", href: "/admin/finance/overview", icon: IconReportMoney, permission: "settlements:view" },
+      { label: "Bank Accounts", href: "/admin/finance/bank-accounts", icon: IconBuildingBank, permission: "bank_accounts:view" },
+      { label: "Settlements", href: "/admin/finance/settlements", icon: IconArrowsExchange, permission: "settlements:view" },
       { label: "Payments", href: "/admin/payments", icon: IconCreditCard, permission: "payments:read" },
-      { label: "Finance & Invoices", href: "/admin/finance", icon: IconReceipt, permission: "payments:read" },
+      { label: "Finance & Invoices", href: "/admin/finance", icon: IconReceipt, permission: "payments:read", exact: true },
       { label: "Reports", href: "/admin/reports", icon: IconChartBar, permission: "reports:view" },
     ],
   },
@@ -92,12 +98,14 @@ export function AdminSidebar({
   isSuperAdmin,
   collapsed,
   mobileOpen,
+  currentYear,
   onNavigate,
 }: {
   permissions: string[];
   isSuperAdmin: boolean;
   collapsed: boolean;
   mobileOpen: boolean;
+  currentYear: number;
   onNavigate: () => void;
 }) {
   const pathname = usePathname();
@@ -166,7 +174,7 @@ export function AdminSidebar({
           })}
         </nav>
         <div className="admin-sidebar-footer">
-          <span>© {new Date().getFullYear()} MMH</span>
+          <span>© {currentYear} MMH</span>
         </div>
       </aside>
     </>
