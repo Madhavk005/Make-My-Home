@@ -216,7 +216,7 @@ export function SettlementsManager({
     destinationBankAccountId: "",
     expectedCreditDate: "",
     settledAt: "",
-    reportSource: "youpi_merchant_admin",
+    reportSource: "gateway_statement",
     reportReference: "",
     notes: "",
   });
@@ -420,7 +420,7 @@ export function SettlementsManager({
       destinationBankAccountId: "",
       expectedCreditDate: "",
       settledAt: "",
-      reportSource: "youpi_merchant_admin",
+      reportSource: "gateway_statement",
       reportReference: "",
       notes: "",
     });
@@ -815,7 +815,7 @@ export function SettlementsManager({
                 </div>
               </div>
               <p className="small text-secondary mt-2 mb-0">
-                Compares four separate records: MMH customer payments, YOUPI gateway settlement line items, gateway settlement
+                Compares four separate records: MMH customer payments, settlement line items, settlement
                 batches and actual bank credits. A successful payment is never treated as a bank settlement.
               </p>
             </div>
@@ -1007,9 +1007,8 @@ export function SettlementsManager({
         }
       >
         <p className="small text-secondary">
-          Enter data from the official YOUPI-PG settlement/statement report. This is a gateway settlement record,
-          not proof of a bank credit. YOUPI-PG currently settles directly to the merchant account with 0% gateway fees;
-          record any actual fees/taxes from the report rather than assuming zero.
+          Enter data from the official settlement/statement report. This is a settlement record, not proof of a
+          bank credit. Record any actual fees/taxes from the report rather than assuming zero.
         </p>
         <div className="row g-2">
           <div className="col-md-4">
@@ -1310,7 +1309,7 @@ export function SettlementsManager({
             <option value="settlement_corrected">Gateway report corrected</option>
             <option value="refund_or_reversal_confirmed">Refund / reversal confirmed</option>
             <option value="accepted_discrepancy">Accepted and documented discrepancy</option>
-            <option value="escalated_to_gateway">Escalated to YOUPI-PG support</option>
+            <option value="escalated_to_gateway">Escalated to provider support</option>
             <option value="other">Other (documented)</option>
           </select>
         </div>

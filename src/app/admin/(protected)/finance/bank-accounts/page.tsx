@@ -17,7 +17,7 @@ export default async function AdminBankAccountsPage() {
     <>
       <PageHeader
         title="Bank Accounts"
-        description="Business bank accounts, independent verification, primary account and YOUPI-PG settlement receiving configuration. Account numbers are encrypted at rest and masked in the UI."
+        description="Business bank accounts, independent verification, primary account and settlement receiving configuration. Account numbers are encrypted at rest and masked in the UI."
         actions={
           <div className="d-flex gap-2">
             <Link href="/admin/finance/overview" className="btn btn-outline-secondary">Financial overview</Link>

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminPermissionApi } from "@/lib/admin-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { loadAdminPayments } from "@/lib/quote-payments";
-import type { LocalPaymentStatus } from "@/lib/youpi";
+import type { LocalPaymentStatus } from "@/lib/payment-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

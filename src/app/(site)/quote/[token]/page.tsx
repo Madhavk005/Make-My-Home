@@ -8,13 +8,12 @@ import { getSiteSettings } from "@/lib/catalogue";
 import { pool } from "@/lib/db";
 import { formatINR } from "@/lib/format";
 import { getLocale } from "@/lib/locale";
-import { isPaymentCheckoutAvailable } from "@/lib/payments/provider";
 import {
   generateUpiQrDataUrl,
   getPublicDirectUpiConfig,
   isDirectUpiAvailable,
 } from "@/lib/direct-upi";
-import { isQuoteToken, loadQuoteByToken, syncOpenPayment } from "@/lib/quote-payments";
+import { isQuoteToken, loadQuoteByToken } from "@/lib/quote-payments";
 import { markQuotationViewed } from "@/lib/quotations";
 import { getSettingWhatsAppNumber } from "@/lib/settings";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -43,10 +42,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
     await markQuotationViewed(quote.id);
   }
 
-  const payment =
-    quote.payment && quote.payment.status !== "paid"
-      ? await syncOpenPayment(quote).catch(() => quote.payment)
-      : quote.payment;
+  const payment = quote.payment;
 
   const invoices = await pool
     .query<{ id: string; invoice_number: string; doc_type: string; paid_paise: string | number }>(
@@ -269,8 +265,8 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
         <p className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-ink-soft">
           <ShieldCheck className="h-3.5 w-3.5 text-whatsapp-dark" aria-hidden="true" />
           {hi
-            ? "सुरक्षित भुगतान: UPI · कार्ड · नेटबैंकिंग"
-            : "Secure payments: UPI · Cards · Netbanking"}
+            ? "सुरक्षित भुगतान: UPI"
+            : "Secure payments: UPI"}
         </p>
 
         {/* Customer approval / rejection before checkout */}
@@ -301,6 +297,7 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
           <div className="mt-5">
             <QuotePayment
               token={token}
+              quoteReference={quote.reference}
               amount={amount}
               paidAmount={quote.paidPaise / 100}
               outstandingAmount={quote.outstandingPaise / 100}
@@ -317,7 +314,6 @@ export default async function ApprovedQuotePage({ params }: { params: Promise<{ 
               initialPayment={payment}
               initialQrDataUrl={initialQrDataUrl}
               initialScheduleId={payment?.scheduleId ?? quote.nextSchedule?.id ?? null}
-              checkoutAvailable={isPaymentCheckoutAvailable()}
               directUpiAvailable={directUpiAvailable}
               publicUpiVpa={publicUpiConfig?.vpa ?? null}
               publicUpiPayeeName={publicUpiConfig?.payeeName ?? null}

@@ -95,7 +95,7 @@ export function AdminQuotationBuilder({
   );
   const [paymentTerms, setPaymentTerms] = useState(
     quotation?.currentVersion?.paymentTerms ??
-      "Milestone-based payment via YOUPI UPI or full advance upon approval.",
+      "Milestone-based payment via UPI or full advance upon approval.",
   );
   const [termsAndConditions, setTermsAndConditions] = useState(
     quotation?.currentVersion?.termsAndConditions ??

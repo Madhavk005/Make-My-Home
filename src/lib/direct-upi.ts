@@ -2,8 +2,8 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import QRCode from "qrcode";
 import { pool } from "./db";
+import { generateUpiQrDataUrl } from "./direct-upi-qr";
 import {
   assertFinancePermission,
   type FinanceActor,
@@ -11,6 +11,7 @@ import {
 import {
   buildAttemptReference,
   buildDirectUpiAttemptView,
+  buildDirectUpiDescription,
   buildDirectUpiIntent,
   directUpiLogicalStateLabel,
   DIRECT_UPI_CURRENCY,
@@ -103,13 +104,7 @@ function assertDirectUpiConfig(): DirectUpiConfig {
 }
 
 /** Generates a PNG data URL for the desktop QR fallback from the server URI. */
-export async function generateUpiQrDataUrl(upiUri: string): Promise<string> {
-  return QRCode.toDataURL(upiUri, {
-    errorCorrectionLevel: "M",
-    margin: 1,
-    width: 320,
-  });
-}
+export { generateUpiQrDataUrl };
 
 function iso(value: unknown): string | null {
   if (value === null || value === undefined) return null;
@@ -353,6 +348,9 @@ export async function startDirectUpiPayment(input: {
         row.provider === DIRECT_UPI_PROVIDER &&
         row.upi_vpa === config.vpa &&
         row.upi_payee_name === config.payeeName &&
+        Number(row.amount_paise) === lockedAmountPaise &&
+        row.currency === DIRECT_UPI_CURRENCY &&
+        !row.utr &&
         typeof row.checkout_url === "string" &&
         row.checkout_url.startsWith("upi://pay?") &&
         typeof row.provider_order_id === "string"
@@ -384,6 +382,7 @@ export async function startDirectUpiPayment(input: {
       payeeName: config.payeeName,
       amountPaise: lockedAmountPaise,
       reference,
+      description: buildDirectUpiDescription(quote.reference),
     });
     if (!intent.ok) {
       throw new DirectUpiError(
@@ -488,15 +487,30 @@ async function findDuplicateUtr(
   utr: string,
   excludePaymentId: string | null,
 ): Promise<boolean> {
+  // Any payment row (any provider) that still carries this UTR consumes it.
   const paymentDup = await client.query(
     `SELECT 1 FROM payments
-      WHERE provider = 'direct_upi'
-        AND UPPER(BTRIM(utr)) = $1
+      WHERE UPPER(BTRIM(utr)) = $1
         AND ($2::uuid IS NULL OR id <> $2::uuid)
       LIMIT 1`,
     [utr, excludePaymentId],
   );
   if (paymentDup.rowCount) return true;
+  // A previously submitted (including resubmitted/overwritten) UTR remains
+  // consumed according to the immutable audit trail.
+  const auditDup = await client.query(
+    `SELECT 1 FROM audit_logs
+      WHERE entity_type = 'payment'
+        AND action = 'submit_direct_upi_utr'
+        AND (
+          UPPER(BTRIM(details->>'utr')) = $1
+          OR UPPER(BTRIM(details->>'previousUtr')) = $1
+        )
+        AND ($2::text IS NULL OR entity_id <> $2::text)
+      LIMIT 1`,
+    [utr, excludePaymentId],
+  );
+  if (auditDup.rowCount) return true;
   const creditDup = await client.query(
     `SELECT 1 FROM direct_upi_bank_credits
       WHERE UPPER(BTRIM(utr)) = $1
@@ -612,6 +626,7 @@ export async function submitDirectUpiReference(input: {
       paymentId: String(row.id),
       details: {
         utr: normalized.utr,
+        previousUtr: row.utr ? String(row.utr) : null,
         paymentReference: row.provider_order_id ?? null,
         amountPaise: Number(row.amount_paise),
         scheduleId: row.schedule_id ?? null,
@@ -780,7 +795,14 @@ export type DirectUpiVerificationResult = {
 };
 
 function dateOnly(value: unknown): string {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    // `pg` parses DATE columns as local midnight; use local calendar getters so
+    // positive UTC offsets (e.g. IST) never shift the stored transaction date.
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
   return String(value ?? "").slice(0, 10);
 }
 

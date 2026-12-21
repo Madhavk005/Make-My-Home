@@ -120,9 +120,7 @@ export function AdminEnquiryDetail({
   const [quoteAmount, setQuoteAmount] = useState("");
   const [quoteReply, setQuoteReply] = useState("");
   const [saving, setSaving] = useState(false);
-  const [deciding, setDeciding] = useState(false);
-  const [rejectNote, setRejectNote] = useState("");
-    const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const applyData = useCallback(({ enquiryData, paymentData }: LoadedData) => {
@@ -174,39 +172,6 @@ export function AdminEnquiryDetail({
       setError(caught instanceof Error ? caught.message : "Failed to save changes.");
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function decide(decision: "verified" | "rejected") {
-    if (!payment) return;
-    if (decision === "rejected" && !rejectNote.trim()) {
-      setError("Add a reason before rejecting a payment.");
-      return;
-    }
-
-    setDeciding(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/admin/payments/${payment.id}/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          notes: decision === "rejected" ? rejectNote.trim() : undefined,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to record the decision.");
-      }
-
-      setRejectNote("");
-      applyData(await fetchEnquiry(id));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to record the decision.");
-    } finally {
-      setDeciding(false);
     }
   }
 
@@ -351,36 +316,11 @@ export function AdminEnquiryDetail({
             {payment.status === "review" || payment.status === "pending" ? (
               <div className="mt-3">
                 <p className="text-secondary">
-                  Check the receiving bank account for this amount and UPI reference before confirming.
+                  Direct UPI payments are verified with bank-credit evidence in the verification queue.
                 </p>
-                <label htmlFor="payment-reject-note" className="form-label mt-3">
-                  Rejection reason (only needed if rejecting)
-                </label>
-                <input
-                  id="payment-reject-note"
-                  className="form-control mb-2"
-                  value={rejectNote}
-                  onChange={(event) => setRejectNote(event.target.value)}
-                  placeholder="Amount not received / wrong reference"
-                />
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => decide("verified")}
-                    disabled={deciding}
-                    className="btn btn-primary"
-                  >
-                    {deciding ? "Saving…" : "Confirm money received"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => decide("rejected")}
-                    disabled={deciding}
-                    className="btn btn-danger"
-                  >
-                    Reject
-                  </button>
-                </div>
+                <Link href="/admin/payments" className="btn btn-primary">
+                  Open direct UPI verification queue
+                </Link>
               </div>
             ) : null}
           </div>

@@ -47,8 +47,8 @@ const STEPS = [
   {
     step: "05",
     icon: CreditCard,
-    title: "Pay Securely via YOUPI",
-    body: "Complete full or milestone payments online through the YOUPI payment gateway with server-side verification and official receipts.",
+    title: "Pay Securely via UPI",
+    body: "Complete full or milestone payments by direct SBI UPI with server-side verification against the bank account and official receipts.",
   },
   {
     step: "06",

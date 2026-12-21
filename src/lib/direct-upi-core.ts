@@ -167,22 +167,109 @@ export function buildAttemptReference(quoteReference: string, attemptId: string)
   return `${base}-${suffix}`.slice(0, 50);
 }
 
+const UPI_DESCRIPTION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 .,'()/_-]{0,49}$/;
+
+export function normalizeUpiDescription(
+  value: string,
+): DirectUpiValidationResult<{ description: string }> {
+  const description = value.trim().replace(/\s+/g, " ");
+  if (!description) {
+    return {
+      ok: false,
+      code: "UPI_NOT_CONFIGURED",
+      error: "A UPI transaction description is required.",
+    };
+  }
+  if (description.length > 50 || !UPI_DESCRIPTION_PATTERN.test(description)) {
+    return {
+      ok: false,
+      code: "INVALID_UPI_DESCRIPTION",
+      error:
+        "UPI transaction description must be 1-50 characters using letters, digits, spaces and basic punctuation.",
+    };
+  }
+  return { ok: true, description };
+}
+
+/**
+ * Builds a safe, human-readable UPI note from the quotation reference. The
+ * unique machine reference is sent separately as the standard UPI `tr` field.
+ */
+export function buildDirectUpiDescription(quoteReference: string): string {
+  const cleaned =
+    quoteReference
+      .trim()
+      .replace(/[^A-Za-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32) || "QUOTE";
+  return `Payment ${cleaned}`.slice(0, 50);
+}
+
+export type UpiPlatform = "android" | "ios" | "desktop" | "unknown";
+
+/**
+ * Lightweight, UX-only platform hint. It never gates payment creation or
+ * verification: the server always builds and validates the UPI Intent URI.
+ */
+export function detectUpiPlatform(userAgent: string | null | undefined): UpiPlatform {
+  const ua = (userAgent ?? "").toLowerCase();
+  if (!ua) return "unknown";
+  if (ua.includes("android")) return "android";
+  if (
+    ua.includes("iphone") ||
+    ua.includes("ipad") ||
+    ua.includes("ipod")
+  ) {
+    return "ios";
+  }
+  if (
+    ua.includes("windows") ||
+    ua.includes("macintosh") ||
+    ua.includes("mac os x") ||
+    ua.includes("linux") ||
+    ua.includes("cros")
+  ) {
+    return "desktop";
+  }
+  return "unknown";
+}
+
+/**
+ * On Android, after the Pay Now click creates/resumes the attempt, attempt a
+ * top-level handoff to the generic UPI Intent URI. The OS/browser remains
+ * responsible for showing its installed compatible UPI app chooser. iOS and
+ * desktop keep the explicit anchor/QR/copy fallbacks: iOS support depends on
+ * the installed apps and browser handling of `upi://` links, and desktop has
+ * no local UPI app.
+ */
+export function shouldAutoOpenUpiApp(platform: UpiPlatform): boolean {
+  return platform === "android";
+}
+
 /**
  * Builds the standard UPI Intent URI:
  *
- *   upi://pay?pa=MERCHANT_VPA&pn=MERCHANT_NAME&am=AMOUNT&cu=INR&tn=REFERENCE
+ *   upi://pay?pa=MERCHANT_VPA&pn=MERCHANT_NAME&am=AMOUNT&cu=INR&tr=REFERENCE&tn=DESCRIPTION
  *
  * All values are validated and encoded with URLSearchParams. Spaces are
  * emitted as %20 (equivalent URI encoding) for broad UPI app compatibility.
- * The amount and reference must be derived server-side from the persisted
- * milestone and attempt; never from browser input.
+ * The amount, unique reference and description must be derived server-side
+ * from the persisted milestone and attempt; never from browser input.
  */
 export function buildDirectUpiIntent(input: {
   vpa?: string | null;
   payeeName?: string | null;
   amountPaise: number;
   reference: string;
-}): DirectUpiValidationResult<{ uri: string; config: DirectUpiConfig; reference: string; amountPaise: number; amount: string }> {
+  description?: string | null;
+}): DirectUpiValidationResult<{
+  uri: string;
+  config: DirectUpiConfig;
+  reference: string;
+  description: string;
+  amountPaise: number;
+  amount: string;
+}> {
   const configResult = validateDirectUpiConfig({
     vpa: input.vpa,
     payeeName: input.payeeName,
@@ -195,18 +282,25 @@ export function buildDirectUpiIntent(input: {
   const referenceResult = validateAttemptReference(input.reference);
   if (!referenceResult.ok) return referenceResult;
 
+  const descriptionResult = normalizeUpiDescription(
+    input.description?.trim() ? input.description : referenceResult.reference,
+  );
+  if (!descriptionResult.ok) return descriptionResult;
+
   const params = new URLSearchParams();
   params.set("pa", configResult.config.vpa);
   params.set("pn", configResult.config.payeeName);
   params.set("am", amountResult.amount);
   params.set("cu", DIRECT_UPI_CURRENCY);
-  params.set("tn", referenceResult.reference);
+  params.set("tr", referenceResult.reference);
+  params.set("tn", descriptionResult.description);
 
   return {
     ok: true,
     uri: `upi://pay?${params.toString().replace(/\+/g, "%20")}`,
     config: configResult.config,
     reference: referenceResult.reference,
+    description: descriptionResult.description,
     amountPaise: amountResult.amountPaise,
     amount: amountResult.amount,
   };

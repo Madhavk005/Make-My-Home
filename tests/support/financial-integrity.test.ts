@@ -12,16 +12,27 @@ const baseUrl = process.env.TEST_DATABASE_URL?.trim() || process.env.DATABASE_UR
 const schema = `mmh_fin_test_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
 type FinanceModule = typeof import("../../src/lib/finance");
-type QuotePaymentsModule = typeof import("../../src/lib/quote-payments");
+type DirectUpiModule = typeof import("../../src/lib/direct-upi");
 type PaymentSchedulesModule = typeof import("../../src/lib/payment-schedules");
 type ProjectsModule = typeof import("../../src/lib/projects");
+type FinanceActor = import("../../src/lib/admin/finance-actor").FinanceActor;
 
 let pool: Pool;
 let finance: FinanceModule;
-let quotePayments: QuotePaymentsModule;
+let directUpi: DirectUpiModule;
 let paymentSchedules: PaymentSchedulesModule;
 let projects: ProjectsModule;
 let schemaCreated = false;
+
+const FINANCE_ACTOR: FinanceActor = {
+  email: "finance@example.com",
+  permissions: new Set(["payments:read", "payments:verify"]),
+  isSuperAdmin: false,
+} as FinanceActor;
+
+function todayIso(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
 
 type SeedOptions = {
   paymentStatus?: "pending" | "review" | "paid" | "failed" | "refunded";
@@ -40,6 +51,7 @@ type SeededPayment = {
   providerOrderId: string;
   amountPaise: number;
   quoteToken: string;
+  utr: string | null;
 };
 
 async function seedPayment(options: SeedOptions = {}): Promise<SeededPayment> {
@@ -59,6 +71,7 @@ async function seedPayment(options: SeedOptions = {}): Promise<SeededPayment> {
   const providerPaymentId = `pay_${randomUUID()}`;
   const providerOrderId = `ord_${randomUUID()}`;
   const quoteToken = randomUUID();
+  const seededUtr = `UTR${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
   const amountRupees = (amountPaise / 100).toFixed(2);
 
   await pool.query(
@@ -95,9 +108,11 @@ async function seedPayment(options: SeedOptions = {}): Promise<SeededPayment> {
   await pool.query(
     `INSERT INTO payments (
        id, order_id, schedule_id, provider, provider_payment_id, provider_order_id,
-       amount, amount_paise, currency, status, method, utr, confirmed_by, confirmed_at
+       amount, amount_paise, currency, status, method, utr,
+       upi_vpa, upi_payee_name, confirmed_by, confirmed_at
      )
-     VALUES ($1, $2, $3, 'youpi', $4, $5, $6, $7, 'INR', $8, 'MANUAL_UPI', $9, $10, $11)`,
+     VALUES ($1, $2, $3, 'direct_upi', $4, $5, $6, $7, 'INR', $8, 'UPI_INTENT', $9,
+             'merchant@okaxis', 'Make My Home', $10, $11)`,
     [
       paymentId,
       orderId,
@@ -107,7 +122,7 @@ async function seedPayment(options: SeedOptions = {}): Promise<SeededPayment> {
       amountRupees,
       amountPaise,
       paymentStatus,
-      paymentStatus === "review" ? "UTR-TEST-123" : null,
+      paymentStatus === "review" ? seededUtr : null,
       paymentStatus === "paid" ? "test@example.com" : null,
       paymentStatus === "paid" ? new Date() : null,
     ],
@@ -122,6 +137,7 @@ async function seedPayment(options: SeedOptions = {}): Promise<SeededPayment> {
     providerOrderId,
     amountPaise,
     quoteToken,
+    utr: paymentStatus === "review" ? seededUtr : null,
   };
 }
 
@@ -192,17 +208,16 @@ before(async () => {
   databaseUrl.searchParams.set("options", `-c search_path=${schema},public`);
   process.env.DATABASE_URL = databaseUrl.toString();
 
-  // The child process only exercises local finance logic; never send email and
-  // never select the mock provider through an inherited shell environment.
-  process.env.PAYMENT_PROVIDER = "youpi";
+  // The child process only exercises local finance logic; never send email.
   process.env.RESEND_API_KEY = "";
+  process.env.YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED = "false";
   (process.env as Record<string, string | undefined>).NODE_ENV =
     process.env.NODE_ENV || "test";
 
   const db = await import("../../src/lib/db");
   pool = db.pool;
   finance = await import("../../src/lib/finance");
-  quotePayments = await import("../../src/lib/quote-payments");
+  directUpi = await import("../../src/lib/direct-upi");
   paymentSchedules = await import("../../src/lib/payment-schedules");
   projects = await import("../../src/lib/projects");
 });
@@ -263,38 +278,43 @@ test("concurrent invoice issuance creates exactly one receipt", async () => {
   );
 });
 
-test("duplicate webhook deliveries apply once and cannot reopen a refund", async () => {
+test("duplicate direct UPI verifications settle once and cannot reopen a refund", async () => {
   const seeded = await seedPayment({
     paymentStatus: "review",
     orderStatus: "pending",
     enquiryStatus: "quoted",
   });
-
-  const payload: Parameters<typeof quotePayments.applyYoupiWebhook>[0] = {
-    event: "MANUAL_REVIEW",
-    paymentId: seeded.providerPaymentId,
-    orderId: seeded.providerOrderId,
-    method: "MANUAL_UPI",
-    currency: "INR",
-    amount: (seeded.amountPaise / 100).toFixed(2),
-    amountPaise: seeded.amountPaise,
-    utr: "UTR-WEBHOOK-1",
+  const evidence = {
+    paymentId: seeded.paymentId,
+    actor: FINANCE_ACTOR,
+    utr: seeded.utr ?? "",
+    creditedAmountPaise: seeded.amountPaise,
+    bankTransactionReference: "SBI/DIRECT/TEST-001",
+    transactionDate: todayIso(),
+    statementReference: "SBI statement row 1",
+    evidenceType: "bank_statement",
   };
 
-  const first = await quotePayments.applyYoupiWebhook(payload, "delivery-1");
-  assert.equal(first.duplicate, false);
-  assert.equal(first.applied, true);
-
-  const duplicate = await quotePayments.applyYoupiWebhook(payload, "delivery-1");
-  assert.equal(duplicate.duplicate, true);
-  assert.equal(duplicate.applied, false);
+  const first = await directUpi.verifyDirectUpiPayment(evidence);
+  assert.equal(first.idempotent, false);
+  const duplicate = await directUpi.verifyDirectUpiPayment(evidence);
+  assert.equal(duplicate.idempotent, true);
+  assert.equal(duplicate.creditId, first.creditId);
 
   assert.equal(
     await scalar<string>(`SELECT status FROM payments WHERE id = $1`, [seeded.paymentId]),
-    "review",
+    "paid",
   );
   assert.equal(
-    await scalar<number>(`SELECT COUNT(*)::int FROM payment_webhook_events`),
+    await scalar<number>(`SELECT COUNT(*)::int FROM direct_upi_bank_credits WHERE payment_id = $1`, [
+      seeded.paymentId,
+    ]),
+    1,
+  );
+  assert.equal(
+    await scalar<number>(`SELECT COUNT(*)::int FROM invoices WHERE payment_id = $1`, [
+      seeded.paymentId,
+    ]),
     1,
   );
 
@@ -302,12 +322,10 @@ test("duplicate webhook deliveries apply once and cannot reopen a refund", async
     seeded.paymentId,
   ]);
 
-  const afterRefund = await quotePayments.applyYoupiWebhook(
-    { ...payload, event: "SUCCESS", utr: "UTR-WEBHOOK-2" },
-    "delivery-2",
+  await assert.rejects(
+    () => directUpi.verifyDirectUpiPayment(evidence),
+    /already been refunded/i,
   );
-  assert.equal(afterRefund.duplicate, false);
-  assert.equal(afterRefund.applied, true);
   assert.equal(
     await scalar<string>(`SELECT status FROM payments WHERE id = $1`, [seeded.paymentId]),
     "refunded",
@@ -460,14 +478,20 @@ test("settlement rolls back completely when the project cannot be created", asyn
     FOR EACH ROW EXECUTE FUNCTION fail_project_insert()
   `);
 
+  const evidence = {
+    paymentId: seeded.paymentId,
+    actor: FINANCE_ACTOR,
+    utr: seeded.utr ?? "",
+    creditedAmountPaise: seeded.amountPaise,
+    bankTransactionReference: "SBI/DIRECT/ROLLBACK-001",
+    transactionDate: todayIso(),
+    statementReference: "SBI statement rollback row 1",
+    evidenceType: "bank_statement",
+  };
+
   try {
     await assert.rejects(
-      () =>
-        quotePayments.confirmPayment({
-          paymentId: seeded.paymentId,
-          decision: "verified",
-          actorEmail: "finance@example.com",
-        }),
+      () => directUpi.verifyDirectUpiPayment(evidence),
       /forced project failure/,
     );
   } finally {
@@ -505,13 +529,17 @@ test("settlement rolls back completely when the project cannot be created", asyn
     await scalar<string>(`SELECT status FROM enquiries WHERE id = $1`, [seeded.enquiryId]),
     "quoted",
   );
+  assert.equal(
+    await scalar<number>(
+      `SELECT COUNT(*)::int FROM direct_upi_bank_credits WHERE payment_id = $1`,
+      [seeded.paymentId],
+    ),
+    0,
+  );
 
-  const confirmation = await quotePayments.confirmPayment({
-    paymentId: seeded.paymentId,
-    decision: "verified",
-    actorEmail: "finance@example.com",
-  });
+  const confirmation = await directUpi.verifyDirectUpiPayment(evidence);
   assert.equal(confirmation.status, "paid");
+  assert.equal(confirmation.idempotent, false);
 
   assert.equal(
     await scalar<string>(`SELECT status FROM payment_schedules WHERE id = $1`, [

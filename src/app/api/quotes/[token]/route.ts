@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import {
-  isQuoteToken,
-  loadQuoteByToken,
-  syncOpenPayment,
-} from "@/lib/quote-payments";
-import { isPaymentCheckoutAvailable } from "@/lib/payments/provider";
+import { isQuoteToken, loadQuoteByToken } from "@/lib/quote-payments";
 import { getPublicDirectUpiConfig, isDirectUpiAvailable } from "@/lib/direct-upi";
 import { markQuotationViewed } from "@/lib/quotations";
 
@@ -32,10 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     await markQuotationViewed(quote.id);
   }
 
-  const payment =
-    quote.payment && quote.payment.status !== "paid"
-      ? await syncOpenPayment(quote).catch(() => quote.payment)
-      : quote.payment;
+  const payment = quote.payment;
 
   const publicUpiConfig = getPublicDirectUpiConfig();
   const paymentSummary = payment
@@ -74,7 +66,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     checkoutEligible: quote.checkoutEligible,
     checkoutBlockReason: quote.checkoutBlockReason,
     quotation: quote.quotation,
-    checkoutAvailable: isPaymentCheckoutAvailable(),
     directUpiAvailable: isDirectUpiAvailable(),
     publicUpiConfig: publicUpiConfig
       ? { vpa: publicUpiConfig.vpa, payeeName: publicUpiConfig.payeeName }

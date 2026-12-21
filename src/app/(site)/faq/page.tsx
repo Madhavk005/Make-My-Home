@@ -7,7 +7,7 @@ import { getFaqs } from "@/lib/services-catalogue";
 export const metadata: Metadata = {
   title: "Frequently Asked Questions — Make My Home",
   description:
-    "Answers to common questions about home construction quotations, GST billing, YOUPI milestone payments, and project tracking on Make My Home.",
+    "Answers to common questions about home construction quotations, GST billing, UPI milestone payments, and project tracking on Make My Home.",
   alternates: { canonical: "/faq" },
 };
 

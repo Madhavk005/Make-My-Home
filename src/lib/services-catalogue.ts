@@ -212,9 +212,9 @@ const DEFAULT_FAQS: FaqItem[] = [
   },
   {
     _id: "faq-3",
-    question: "How do milestone and UPI payments work via YOUPI?",
+    question: "How do milestone and UPI payments work?",
     answer:
-      "Quotations can be billed in full or in construction milestones (such as Booking Advance, Structure/Material Stage, and Handover). Each unlocked milestone is paid securely through YOUPI, verified server-side, and confirmed against our bank statement with an instant receipt.",
+      "Quotations can be billed in full or in construction milestones (such as Booking Advance, Structure/Material Stage, and Handover). Each unlocked milestone is paid by UPI to our SBI account with a server-generated payment reference, then verified against our bank statement before the receipt is issued.",
     category: "payments",
   },
   {

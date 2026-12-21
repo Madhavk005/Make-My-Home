@@ -15,7 +15,7 @@ export default async function AdminSettlementsPage() {
     <>
       <PageHeader
         title="Settlements & Reconciliation"
-        description="Track YOUPI-PG gateway settlement reports separately from actual bank credits, reconcile against MMH payments, and resolve exceptions with an auditable workflow."
+        description="Track settlement reports separately from actual bank credits, reconcile against MMH payments, and resolve exceptions with an auditable workflow."
         actions={
           <div className="d-flex gap-2">
             <Link href="/admin/finance/overview" className="btn btn-outline-secondary">Financial overview</Link>

@@ -13,6 +13,7 @@ type Payment = {
   customerName: string;
   customerPhone: string;
   enquiryId: string;
+  provider?: string | null;
   amount: number;
   amountPaise: number;
   status: PaymentStatus;
@@ -58,8 +59,6 @@ export function AdminPayments() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<Payment | null>(null);
-  const [rejectNote, setRejectNote] = useState("");
   const [reconcileTarget, setReconcileTarget] = useState<Payment | null>(null);
   const [reconcileStatus, setReconcileStatus] = useState<"unreconciled" | "matched" | "discrepancy">("matched");
   const [bankRef, setBankRef] = useState("");
@@ -120,37 +119,6 @@ export function AdminPayments() {
       { paid: 0, review: 0, pending: 0 },
     );
   }, [filtered]);
-
-  async function decide(decision: "verified" | "rejected") {
-    if (!selected) return;
-    if (decision === "rejected" && !rejectNote.trim()) {
-      setError("Add a reason before rejecting a payment.");
-      return;
-    }
-
-    setDeciding(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/admin/payments/${selected.id}/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          notes: decision === "rejected" ? rejectNote.trim() : undefined,
-        }),
-      });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(data.error || "Could not record the decision.");
-
-      setSelected(null);
-      setRejectNote("");
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not record the decision.");
-    } finally {
-      setDeciding(false);
-    }
-  }
 
   async function saveReconciliation() {
     if (!reconcileTarget) return;
@@ -282,80 +250,6 @@ export function AdminPayments() {
           Refresh
         </button>
       </div>
-
-      {selected ? (
-        <div className="card mb-3 border-primary">
-          <div className="card-body">
-            <div className="d-flex flex-wrap justify-content-between gap-2">
-              <div>
-                <h3 className="card-title mb-1">
-                  {selected.reference} · {selected.scheduleLabel ?? "Payment"}
-                </h3>
-                <p className="text-secondary mb-0">
-                  {selected.customerName} · {selected.customerPhone}
-                </p>
-              </div>
-              <button type="button" className="btn btn-ghost-secondary" onClick={() => setSelected(null)}>
-                Close
-              </button>
-            </div>
-
-            <dl className="row mt-3 mb-0">
-              <div className="col-sm-4">
-                <dt className="text-secondary">Amount</dt>
-                <dd className="h3 tabular-nums">{formatINR(selected.amount)}</dd>
-              </div>
-              <div className="col-sm-4">
-                <dt className="text-secondary">UPI reference</dt>
-                <dd className="font-monospace">{selected.utr || "—"}</dd>
-              </div>
-              <div className="col-sm-4">
-                <dt className="text-secondary">Status</dt>
-                <dd><StatusBadge status={selected.status} /></dd>
-              </div>
-            </dl>
-
-            <p className="text-secondary mt-3">
-              Check the receiving bank account for this exact amount and UPI reference before
-              confirming. Confirming marks this milestone paid; the quotation converts only when
-              every milestone is settled.
-            </p>
-
-            <label htmlFor="admin-payment-reject" className="form-label">
-              Rejection reason (only needed if rejecting)
-            </label>
-            <input
-              id="admin-payment-reject"
-              className="form-control mb-2"
-              value={rejectNote}
-              onChange={(event) => setRejectNote(event.target.value)}
-              placeholder="Amount not received / wrong reference"
-            />
-
-            <div className="d-flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => decide("verified")}
-                disabled={deciding}
-              >
-                {deciding ? "Saving…" : "Confirm money received"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => decide("rejected")}
-                disabled={deciding}
-              >
-                Reject
-              </button>
-              <Link href={`/admin/enquiries/${selected.enquiryId}`} className="btn btn-secondary">
-                Open quotation
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {reconcileTarget ? (
         <div className="card mb-3 border-info">
@@ -546,18 +440,8 @@ export function AdminPayments() {
                     <td>{new Date(payment.createdAt).toLocaleDateString()}</td>
                     <td>
                       <div className="d-flex flex-wrap gap-1">
-                        {payment.status === "review" || payment.status === "pending" ? (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            onClick={() => {
-                              setSelected(payment);
-                              setRejectNote("");
-                              setError("");
-                            }}
-                          >
-                            Review
-                          </button>
+                        {payment.provider === "direct_upi" ? (
+                          <span className="badge bg-blue-lt">Direct UPI · use queue above</span>
                         ) : null}
                         {payment.pendingRefund ? (
                           <>

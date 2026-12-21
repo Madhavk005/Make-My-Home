@@ -298,9 +298,8 @@ export function BankAccountsManager({
       {!activationAllowed ? (
         <div className="alert alert-warning" role="status">
           Production settlement activation is locked until the supplied account details are independently
-          verified and the YOUPI-PG merchant receiving account is confirmed. Activate the receiving account
-          in the YOUPI-PG merchant admin manually; this panel never sends bank details to customer checkout
-          APIs. No production account is auto-activated.
+          verified and the receiving account configuration is confirmed. This panel never sends bank details
+          to customer checkout APIs. No production account is auto-activated.
         </div>
       ) : null}
       {settledAccount ? (
@@ -311,9 +310,8 @@ export function BankAccountsManager({
         </div>
       ) : (
         <div className="alert alert-secondary">
-          No gateway settlement receiving account is marked active in MMH. YOUPI-PG settles directly to the
-          merchant UPI/bank account configured in the gateway admin; record that configuration only after
-          independent verification.
+          No settlement receiving account is marked active in MMH. Record the verified receiving UPI/bank
+          account configuration only after independent verification.
         </div>
       )}
 
@@ -643,17 +641,17 @@ export function BankAccountsManager({
       >
         {!activationAllowed ? (
           <div className="alert alert-danger">
-            Production activation is locked. Verify the account independently and confirm the YOUPI-PG merchant
-            receiving configuration first. Activation remains intentionally blocked in production until
+            Production activation is locked. Verify the account independently and confirm the receiving
+            configuration first. Activation remains intentionally blocked in production until
             <code> YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED=true</code> is set after review.
           </div>
         ) : null}
         <p className="small">
-          This records which verified account receives YOUPI-PG settlements and does not change the gateway by
-          itself. Configure the receiving UPI/bank account manually in the YOUPI-PG merchant admin as documented.
+          This records which verified account receives settlements and does not change any external
+          configuration by itself. Configure the receiving UPI/bank account manually as documented.
         </p>
         <div className="mb-2">
-          <label className="form-label">YOUPI-PG receiving account reference / UPI ID</label>
+          <label className="form-label">Receiving account reference / UPI ID</label>
           <input className="form-control" value={activateForm.gatewayReceivingAccountRef} onChange={(e) => setActivateForm({ ...activateForm, gatewayReceivingAccountRef: e.target.value })} />
         </div>
         <div className="mb-2">
@@ -668,7 +666,7 @@ export function BankAccountsManager({
             onChange={(e) => setActivateForm({ ...activateForm, confirm: e.target.checked })}
           />
           <span className="form-check-label">
-            I confirmed the account is independently verified and matches the merchant receiving configuration in YOUPI-PG.
+            I confirmed the account is independently verified and matches the configured receiving account.
           </span>
         </label>
       </Modal>

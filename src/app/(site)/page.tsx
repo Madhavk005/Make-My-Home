@@ -533,7 +533,7 @@ export default async function HomePage() {
             {[
               { step: "01", title: hi ? "पूछताछ भेजें" : "Submit Enquiry", desc: hi ? "प्रोजेक्ट विवरण और फ़ोटो अपलोड करें।" : "Share project scope, area, and floor plans." },
               { step: "02", title: hi ? "कोटेशन पाएँ" : "Review Quotation", desc: hi ? "GST व आइटम-वार कोटेशन ऑनलाइन देखें।" : "Inspect itemized pricing, GST, and milestones." },
-              { step: "03", title: hi ? "स्वीकृत और भुगतान" : "Approve & Pay", desc: hi ? "स्वीकृत कोटेशन पर YOUPI से भुगतान करें।" : "Approve online and pay milestones via YOUPI." },
+              { step: "03", title: hi ? "स्वीकृत और भुगतान" : "Approve & Pay", desc: hi ? "स्वीकृत कोटेशन पर UPI से भुगतान करें।" : "Approve online and pay milestones via UPI." },
               { step: "04", title: hi ? "प्रगति ट्रैक करें" : "Track Execution", desc: hi ? "डैशबोर्ड पर स्टेज व रसीद देखें।" : "Track project status and download receipts." },
             ].map((item) => (
               <div key={item.step} className="rounded-xl border border-line bg-white p-5 shadow-sm">

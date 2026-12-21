@@ -604,7 +604,7 @@ export async function activateSettlementAccount(
   const gate = getProductionActivationGate();
   if (!gate.activationAllowed) {
     throw new AdminError(
-      "Production settlement account activation is locked. Independently verify the account and YOUPI-PG merchant receiving configuration, then set YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED=true before activating.",
+      "Production settlement account activation is locked. Independently verify the account and receiving configuration, then set YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED=true before activating.",
       409,
       "PRODUCTION_ACTIVATION_LOCKED",
     );
@@ -616,7 +616,7 @@ export async function activateSettlementAccount(
       : "";
   if (gatewayRef.length < 3 || gatewayRef.length > 200) {
     throw new AdminError(
-      "Record the YOUPI-PG receiving account reference/UPI ID configured manually at the gateway.",
+      "Record the receiving account reference/UPI ID configured manually for settlement reconciliation.",
       400,
       "GATEWAY_REFERENCE_REQUIRED",
     );

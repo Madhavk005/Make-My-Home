@@ -347,8 +347,8 @@ export async function SiteFooter() {
             </div>
             <p className="text-[11px] leading-relaxed text-surface/55">
               {hi
-                ? "ऑनलाइन भुगतान केवल स्वीकृत कोटेशन पर सुरक्षित गेटवे से।"
-                : "Online payment on approved quotations only, via a secure gateway."}
+                ? "ऑनलाइन भुगतान केवल स्वीकृत कोटेशन पर सुरक्षित UPI से।"
+                : "Online payment on approved quotations only, via UPI."}
             </p>
           </div>
         </div>
