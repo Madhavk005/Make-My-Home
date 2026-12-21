@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Trash2 } from "lucide-react";
+import { AdminQuotationBuilder } from "./admin-quotation-builder";
+import { AdminScheduleEditor } from "./admin-schedule-editor";
 import { StatusBadge } from "./admin/status-badge";
+import type { QuotationRecord } from "@/lib/quotations";
 
 type Item = {
   productName: string;
@@ -14,20 +18,36 @@ type Item = {
   notes?: string | null;
 };
 
+type Attachment = {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+};
+
 type Enquiry = {
   id: string;
   reference: string;
   customer_name: string;
   customer_phone: string;
+  customer_email?: string | null;
   customer_location?: string | null;
   customer_note?: string | null;
   admin_notes?: string | null;
+  enquiry_type?: string | null;
+  service_name?: string | null;
+  property_type?: string | null;
+  project_area?: string | null;
+  expected_budget?: string | null;
+  expected_timeline?: string | null;
   status: string;
   created_at: string;
   quote_token?: string | null;
   quote_amount?: string | number | null;
   quote_reply?: string | null;
   items: Item[];
+  attachments?: Attachment[];
+  quotation?: QuotationRecord | null;
 };
 
 type Payment = {
@@ -40,7 +60,20 @@ type Payment = {
   confirmedAt: string | null;
 };
 
-const STATUSES = ["new", "contacted", "quoted", "converted", "cancelled"];
+const STATUSES = [
+  "submitted",
+  "under_review",
+  "info_required",
+  "quotation_in_preparation",
+  "quotation_sent",
+  "quoted",
+  "converted",
+  "rejected",
+  "closed",
+  "new",
+  "contacted",
+  "cancelled",
+];
 
 const PAYMENT_LABEL: Record<Payment["status"], string> = {
   pending: "Checkout opened",
@@ -57,8 +90,8 @@ type LoadedData = {
 
 async function fetchEnquiry(id: string): Promise<LoadedData> {
   const [enquiryResponse, paymentResponse] = await Promise.all([
-    fetch(`/api/enquiries/${id}`),
-    fetch(`/api/admin/payments?enquiryId=${encodeURIComponent(id)}`),
+    fetch(`/api/enquiries/${id}`, { cache: "no-store" }),
+    fetch(`/api/admin/payments?enquiryId=${encodeURIComponent(id)}`, { cache: "no-store" }),
   ]);
 
   const enquiryData = enquiryResponse.ok ? ((await enquiryResponse.json()) as Enquiry) : null;
@@ -69,7 +102,17 @@ async function fetchEnquiry(id: string): Promise<LoadedData> {
   return { enquiryData, paymentData: payments?.[0] ?? null };
 }
 
-export function AdminEnquiryDetail({ id }: { id: string }) {
+export function AdminEnquiryDetail({
+  id,
+  quotationDefaults,
+}: {
+  id: string;
+  quotationDefaults?: {
+    defaultGstPercent: number;
+    defaultValidityDays: number;
+    defaultTerms: string;
+  };
+}) {
   const [enquiry, setEnquiry] = useState<Enquiry | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [status, setStatus] = useState("");
@@ -77,8 +120,7 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
   const [quoteAmount, setQuoteAmount] = useState("");
   const [quoteReply, setQuoteReply] = useState("");
   const [saving, setSaving] = useState(false);
-  const [deciding, setDeciding] = useState(false);
-  const [rejectNote, setRejectNote] = useState("");
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const applyData = useCallback(({ enquiryData, paymentData }: LoadedData) => {
@@ -133,36 +175,22 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
     }
   }
 
-  async function decide(decision: "verified" | "rejected") {
-    if (!payment) return;
-    if (decision === "rejected" && !rejectNote.trim()) {
-      setError("Add a reason before rejecting a payment.");
-      return;
-    }
-
-    setDeciding(true);
+  async function deleteAttachment(attachment: Attachment) {
+    if (!window.confirm(`Permanently delete ${attachment.file_name}?`)) return;
+    setDeletingAttachmentId(attachment.id);
     setError("");
     try {
-      const response = await fetch(`/api/admin/payments/${payment.id}/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          notes: decision === "rejected" ? rejectNote.trim() : undefined,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to record the decision.");
-      }
-
-      setRejectNote("");
+      const response = await fetch(
+        `/api/enquiries/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachment.id)}`,
+        { method: "DELETE" },
+      );
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Could not delete attachment.");
       applyData(await fetchEnquiry(id));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to record the decision.");
+      setError(caught instanceof Error ? caught.message : "Could not delete attachment.");
     } finally {
-      setDeciding(false);
+      setDeletingAttachmentId(null);
     }
   }
 
@@ -187,8 +215,17 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
           </div>
           <div className="mt-3">
             <p><strong>{enquiry.customer_name}</strong></p>
-            <p>{enquiry.customer_phone}</p>
+            <p>{enquiry.customer_phone}{enquiry.customer_email ? ` · ${enquiry.customer_email}` : ""}</p>
             {enquiry.customer_location ? <p>{enquiry.customer_location}</p> : null}
+            {(enquiry.service_name || enquiry.property_type || enquiry.project_area || enquiry.expected_budget || enquiry.expected_timeline) ? (
+              <div className="mt-3 pt-2 border-top small text-secondary">
+                {enquiry.service_name ? <p className="mb-1"><strong>Service:</strong> {enquiry.service_name}</p> : null}
+                {enquiry.property_type ? <p className="mb-1"><strong>Property Type:</strong> {enquiry.property_type}</p> : null}
+                {enquiry.project_area ? <p className="mb-1"><strong>Project Area:</strong> {enquiry.project_area}</p> : null}
+                {enquiry.expected_budget ? <p className="mb-1"><strong>Expected Budget:</strong> {enquiry.expected_budget}</p> : null}
+                {enquiry.expected_timeline ? <p className="mb-1"><strong>Timeline:</strong> {enquiry.expected_timeline}</p> : null}
+              </div>
+            ) : null}
             {enquiry.customer_note ? (
               <p className="mt-2"><strong>Customer note:</strong> {enquiry.customer_note}</p>
             ) : null}
@@ -196,20 +233,65 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      {enquiry.attachments && enquiry.attachments.length > 0 ? (
+        <div className="card mb-3">
+          <div className="card-body">
+            <h3 className="card-title">Customer Attachments</h3>
+            <ul className="list-unstyled mb-0">
+              {enquiry.attachments.map((att) => (
+                <li key={att.id} className="mb-1">
+                  <a
+                    href={`/api/enquiries/${enquiry.id}/attachments/${att.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {att.file_name} ({Math.max(1, Math.round(att.size_bytes / 1024))} KB)
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger ms-2"
+                    aria-label={`Delete ${att.file_name}`}
+                    disabled={deletingAttachmentId === att.id}
+                    onClick={() => deleteAttachment(att)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span className="ms-1">{deletingAttachmentId === att.id ? "Deleting…" : "Delete"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
       <div className="card mb-3">
         <div className="card-body">
           <h3 className="card-title">Items</h3>
-          <ul className="list-unstyled">
-            {enquiry.items.map((item, index) => (
-              <li key={index} className="mb-2">
-                {item.productName} — {item.quantity} {item.unit}
-                {item.sku ? ` (${item.sku})` : ""}
-                {item.brand ? ` · ${item.brand}` : ""}
-              </li>
-            ))}
-          </ul>
+          {enquiry.items.length === 0 ? (
+            <p className="text-secondary mb-0">Project/service enquiry (no catalogue material items).</p>
+          ) : (
+            <ul className="list-unstyled mb-0">
+              {enquiry.items.map((item, index) => (
+                <li key={index} className="mb-2">
+                  {item.productName} — {item.quantity} {item.unit}
+                  {item.sku ? ` (${item.sku})` : ""}
+                  {item.brand ? ` · ${item.brand}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
+
+      <AdminQuotationBuilder
+        enquiryId={enquiry.id}
+        quotation={enquiry.quotation ?? null}
+        defaultReply={enquiry.quote_reply}
+        defaults={quotationDefaults}
+        onSaved={async () => {
+          applyData(await fetchEnquiry(id));
+        }}
+      />
 
       {payment ? (
         <div className="card mb-3">
@@ -234,40 +316,22 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
             {payment.status === "review" || payment.status === "pending" ? (
               <div className="mt-3">
                 <p className="text-secondary">
-                  Check the receiving bank account for this amount and UPI reference before confirming.
+                  Direct UPI payments are verified with bank-credit evidence in the verification queue.
                 </p>
-                <label htmlFor="payment-reject-note" className="form-label mt-3">
-                  Rejection reason (only needed if rejecting)
-                </label>
-                <input
-                  id="payment-reject-note"
-                  className="form-control mb-2"
-                  value={rejectNote}
-                  onChange={(event) => setRejectNote(event.target.value)}
-                  placeholder="Amount not received / wrong reference"
-                />
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => decide("verified")}
-                    disabled={deciding}
-                    className="btn btn-primary"
-                  >
-                    {deciding ? "Saving…" : "Confirm money received"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => decide("rejected")}
-                    disabled={deciding}
-                    className="btn btn-danger"
-                  >
-                    Reject
-                  </button>
-                </div>
+                <Link href="/admin/payments" className="btn btn-primary">
+                  Open direct UPI verification queue
+                </Link>
               </div>
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {enquiry.quote_amount && Number(enquiry.quote_amount) > 0 ? (
+        <AdminScheduleEditor
+          enquiryId={enquiry.id}
+          quoteAmount={Number(enquiry.quote_amount)}
+        />
       ) : null}
 
       <div className="card">
@@ -323,6 +387,15 @@ export function AdminEnquiryDetail({ id }: { id: string }) {
                 </p>
               ) : null}
             </>
+          ) : null}
+
+          {quoteLink ? (
+            <p className="mb-2 text-secondary">
+              Customer review & checkout link:{" "}
+              <a href={quoteLink} target="_blank" rel="noopener noreferrer">
+                {quoteLink}
+              </a>
+            </p>
           ) : null}
 
           <label htmlFor="enquiry-notes" className="form-label">Internal notes</label>

@@ -8,9 +8,11 @@ import { translate } from "@/lib/i18n";
 import { getSettingWhatsAppNumber, localizedSetting } from "@/lib/settings";
 import { toNavNodes } from "@/lib/nav";
 import { AccountControls } from "./account-controls";
+import { BrandGlyph } from "./brand-glyph";
 import { CompareLink } from "./compare-link";
 import { DesktopNav, MobileNav } from "./site-nav";
 import { EnquiryLink } from "./enquiry-link";
+import { HeaderSearch } from "./header-search";
 import { LanguageSwitch } from "./language-switch";
 import { LocationPill } from "./location-pill";
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -27,7 +29,7 @@ function BrandMark({
   const logoUrl = imageUrl(logo, { width: 190, height: 72 });
 
   return (
-    <Link href="/" className="group flex min-h-11 min-w-0 items-center gap-2.5 sm:gap-3">
+    <Link href="/" className="group flex min-h-11 min-w-0 items-center gap-2 sm:gap-3">
       {logoUrl ? (
         <Image
           src={logoUrl}
@@ -38,22 +40,13 @@ function BrandMark({
           priority
         />
       ) : (
-        <span
-          aria-hidden="true"
-          className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-white sm:h-11 sm:w-11"
-        >
-          <svg viewBox="0 0 24 24" className="h-6 w-6 sm:h-7 sm:w-7" fill="none" stroke="#D92332" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 10.5 12 3l9 7.5" />
-            <path d="M5 9.5V21h14V9.5" />
-            <path d="M9 21v-6h6v6" stroke="#F5A623" />
-          </svg>
-        </span>
+        <BrandGlyph className="h-10 w-10 transition-transform duration-200 group-hover:-rotate-3 sm:h-11 sm:w-11" />
       )}
       <span className="min-w-0">
-        <span className="block truncate text-[1.05rem] font-extrabold leading-none tracking-[-0.01em] text-white sm:text-[1.3rem]">
+        <span className="block truncate text-[0.92rem] font-extrabold leading-none tracking-[-0.015em] text-white min-[380px]:text-[1.06rem] sm:text-[1.32rem]">
           {name}
         </span>
-        <span className="mt-0.5 block truncate text-[11px] font-bold uppercase tracking-[0.14em] text-white/75 sm:text-[11px]">
+        <span className="mt-1 hidden truncate text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/70 lg:block">
           {tagline}
         </span>
       </span>
@@ -102,28 +95,29 @@ export async function SiteHeader() {
                 {hi ? "सीधे दुकान से · UPI भुगतान उपलब्ध" : "Direct from the shop · UPI payment available"}
               </span>
             </div>
-            {phone ? (
-              <a
-                href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap font-bold text-white transition-colors hover:text-accent"
-              >
-                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                {phone}
-              </a>
-            ) : null}
+            <div className="flex items-center gap-3">
+              <LanguageSwitch tone="dark" compact />
+              {phone ? (
+                <a
+                  href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                  className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap font-bold text-white transition-colors hover:text-accent"
+                >
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  {phone}
+                </a>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        {/* Main blue row */}
+        {/* Main brand row */}
         <div className="border-b border-white/15">
-          <div className="container flex min-h-14 items-center gap-2 py-1.5 sm:gap-4">
+          <div className="container flex min-h-16 items-center gap-1.5 py-2 sm:gap-4">
             <BrandMark name={businessName} logo={settings?.logo} tagline={translate(locale, "brandTagline")} />
 
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+            <div className="ml-auto flex items-center gap-1 sm:gap-2 lg:gap-2.5">
               <LocationPill serviceArea={serviceArea} hi={hi} />
-              <div className="hidden items-center gap-2 sm:flex">
-                <LanguageSwitch tone="dark" />
-              </div>
+              <HeaderSearch />
               <CompareLink />
               <EnquiryLink />
               <AccountControls />
@@ -139,7 +133,7 @@ export async function SiteHeader() {
         </div>
 
         {/* Category navigation row */}
-        <div className="hidden bg-primary md:block">
+        <div className="hidden bg-primary lg:block">
           <div className="container">
             <DesktopNav
               nodes={nodes}

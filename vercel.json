@@ -2,5 +2,5 @@
   "buildCommand": "npm run build",
   "installCommand": "npm ci",
   "framework": "nextjs",
-  "regions": ["bom1"]
+  "regions": ["iad1"]
 }

@@ -208,34 +208,36 @@ export default async function CategoryPage(props: PageProps<"/category/[...slug]
 
       <div className="container section-sm">
         {children.length > 0 ? (
-          <section aria-labelledby="sub-categories" className="mb-12">
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-3">
+          <section aria-labelledby="sub-categories" className="mb-12 sm:mb-16">
+            <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
               <div>
                 <p className="type-eyebrow">{translate(locale, "categorySubTitle")}</p>
-                <h2
-                  id="sub-categories"
-                  className="mt-2 font-display text-2xl font-medium tracking-tight text-ink sm:text-3xl"
-                >
+                <h2 id="sub-categories" className="type-h2 mt-2 text-ink">
                   {translate(locale, "subSections")}
                 </h2>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {subCategoryCountLabel(children.length, locale)}
+                </p>
               </div>
-              <p className="text-xs text-ink-soft">{translate(locale, "categoryFilterHint")}</p>
+              <p className="max-w-sm text-xs leading-relaxed text-ink-soft">
+                {translate(locale, "categoryFilterHint")}
+              </p>
             </div>
             <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
               {children.map((child) => (
-                <li key={child._id}>
+                <li key={child._id} className="flex flex-col">
                   <CategoryCard category={child} />
                   {child.children.length > 0 ? (
-                    <ul className="mt-2 grid gap-x-2 gap-y-0.5 border-t border-line-soft pt-2">
+                    <ul className="mt-3 flex flex-wrap gap-1.5 border-t border-line-soft pt-3">
                       {child.children.map((tertiary) => (
                         <li key={tertiary._id}>
                           <Link
                             href={categoryHref(tertiary.path)}
-                            className="inline-flex min-h-7 items-center text-[11px] text-ink-soft transition-colors hover:text-primary-deep"
+                            className="inline-flex min-h-7 items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink-soft transition-colors hover:border-primary/40 hover:bg-sand hover:text-primary-deep"
                           >
                             {tertiary.name}
                             {tertiary.productCount > 0 ? (
-                              <span className="ml-1.5 font-mono text-[11px] text-ink-faint">
+                              <span className="font-mono text-[10px] text-ink-faint">
                                 {tertiary.productCount}
                               </span>
                             ) : null}

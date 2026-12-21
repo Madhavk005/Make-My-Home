@@ -146,6 +146,94 @@ export const relatedProductsQuery = `*[
   slug.current != $slug
 ] | order(select(category._ref == $categoryId => 0, 1), featured desc, name asc) [0...4] ${productCardProjection}`;
 
+export const servicesQuery = `*[
+  _type == "service" &&
+  defined(slug.current)
+] | order(order asc, name asc) {
+  _id,
+  name,
+  "slug": slug.current,
+  "category": category->{_id, name, "slug": slug.current},
+  subcategoryLabel,
+  shortDescription,
+  "images": images[]{..., alt},
+  features,
+  estimatedDuration,
+  pricingMode,
+  basePrice,
+  priceUnit,
+  availability,
+  featured,
+  order,
+  seoTitle,
+  seoDescription
+}`;
+
+export const serviceBySlugQuery = `*[
+  _type == "service" &&
+  defined(slug.current) &&
+  slug.current == $slug
+][0] {
+  _id,
+  name,
+  "slug": slug.current,
+  "category": category->{_id, name, "slug": slug.current},
+  subcategoryLabel,
+  shortDescription,
+  description,
+  "images": images[]{..., alt},
+  features,
+  estimatedDuration,
+  pricingMode,
+  basePrice,
+  priceUnit,
+  availability,
+  featured,
+  order,
+  seoTitle,
+  seoDescription,
+  "relatedServices": relatedServices[]->{
+    _id,
+    name,
+    "slug": slug.current,
+    "category": category->{_id, name, "slug": slug.current},
+    subcategoryLabel,
+    shortDescription,
+    pricingMode,
+    basePrice,
+    priceUnit,
+    estimatedDuration,
+    availability
+  }
+}`;
+
+export const faqsQuery = `*[_type == "faq"] | order(order asc) {
+  _id,
+  question,
+  answer,
+  category
+}`;
+
+export const testimonialsQuery = `*[_type == "testimonial"] | order(order asc) {
+  _id,
+  customerName,
+  city,
+  projectType,
+  quote,
+  rating
+}`;
+
+export const projectShowcasesQuery = `*[_type == "projectShowcase"] | order(order asc) {
+  _id,
+  title,
+  location,
+  categoryLabel,
+  area,
+  duration,
+  summary,
+  "image": image{..., alt}
+}`;
+
 export type CatalogQueryInput = {
   categoryIds?: string[] | null;
   /**

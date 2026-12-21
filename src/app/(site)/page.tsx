@@ -24,6 +24,11 @@ import {
   getFeaturedProducts,
   getSiteSettings,
 } from "@/lib/catalogue";
+import {
+  getProjectShowcases,
+  getServices,
+  getTestimonials,
+} from "@/lib/services-catalogue";
 import { categoryHref } from "@/lib/categories";
 import { getLocale } from "@/lib/locale";
 import { translate } from "@/lib/i18n";
@@ -34,10 +39,8 @@ import type { CategoryNode } from "@/lib/types";
 import { CatalogueNotice } from "@/components/catalogue-notice";
 import { CategoryCard } from "@/components/category-card";
 import { ConstructionVideo } from "@/components/construction-video";
-import { LanguageSwitch } from "@/components/language-switch";
 import { ProductCard } from "@/components/product-card";
 import { ProductEnquiryForm } from "@/components/product-enquiry-form";
-import { SearchBox } from "@/components/search-box";
 
 const SERVICES = [
   { icon: HardHat, hi: "राज मिस्त्री", en: "Raj Mistri / Mason", descHi: "नींव, दीवार और ढाँचा का काम।", descEn: "Foundation, walls and structural work." },
@@ -65,13 +68,17 @@ function isConstructionCategory(category: CategoryNode): boolean {
 }
 
 export default async function HomePage() {
-  const [settings, catalogue, featured, allBrands, locale] = await Promise.all([
-    getSiteSettings().catch(() => null),
-    getCatalogue(),
-    getFeaturedProducts().catch(() => []),
-    getBrandsWithCounts().catch(() => []),
-    getLocale(),
-  ]);
+  const [settings, catalogue, featured, allBrands, locale, services, showcases, testimonials] =
+    await Promise.all([
+      getSiteSettings().catch(() => null),
+      getCatalogue(),
+      getFeaturedProducts().catch(() => []),
+      getBrandsWithCounts().catch(() => []),
+      getLocale(),
+      getServices().catch(() => []),
+      getProjectShowcases().catch(() => []),
+      getTestimonials().catch(() => []),
+    ]);
 
   const hi = locale === "hi";
   const t = (key: string) => translate(locale, key as never);
@@ -128,14 +135,14 @@ export default async function HomePage() {
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
                   href="/categories"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-white transition-colors hover:bg-primary-deep"
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-white transition-colors hover:bg-primary-deep sm:w-auto"
                 >
                   {hi ? "श्रेणियाँ देखें" : "Explore Categories"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link
                   href="/enquiry"
-                  className="hero-accent inline-flex min-h-12 items-center gap-2 rounded-lg px-6 text-sm font-bold transition-colors"
+                  className="hero-accent inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-bold transition-colors sm:w-auto"
                 >
                   {hi ? "पूछताछ भेजें" : "Send an Enquiry"}
                 </Link>
@@ -175,24 +182,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 2. Prominent search */}
-      <section className="border-b border-line bg-surface">
-        <div className="container py-4 sm:py-5">
-          <SearchBox variant="page" />
-        </div>
-      </section>
-
-      {/* 3. Language strip */}
-      <div className="border-b border-line bg-canvas">
-        <div className="container flex items-center justify-between gap-3 py-1.5">
-          <p className="text-xs font-semibold text-ink-soft">
-            {hi ? "भाषा" : "Language"}
-          </p>
-          <LanguageSwitch />
-        </div>
-      </div>
-
-      {/* 4. Primary categories */}
+      {/* 2. Primary categories */}
       <section className="py-10 sm:py-14">
         <div className="container">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -238,7 +228,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 5. Construction materials discovery */}
+      {/* 3. Construction materials discovery */}
       <section className="border-y border-line bg-surface py-10 sm:py-14">
         <div className="container">
           <div className="mb-8">
@@ -276,7 +266,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 6. Featured products */}
+      {/* 4. Featured products */}
       {featured.length > 0 ? (
         <section className="py-10 sm:py-14">
           <div className="container">
@@ -297,7 +287,7 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 7. Verified suppliers & vendors */}
+      {/* 5. Verified suppliers & vendors */}
       <section className="border-y border-line bg-sand py-8 sm:py-10">
         <div className="container">
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -324,7 +314,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 8. Special offers — project & bulk rates (no invented discounts) */}
+      {/* 6. Special offers — project & bulk rates (no invented discounts) */}
       <section className="py-10 sm:py-14">
         <div className="container">
           <div className="overflow-hidden rounded-2xl border border-accent/50 bg-accent-soft p-6 sm:p-8 lg:flex lg:items-center lg:justify-between lg:gap-10">
@@ -352,7 +342,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 9. Popular brands */}
+      {/* 7. Popular brands */}
       {brands.length > 0 ? (
         <section className="border-t border-line bg-surface pb-10 pt-2 sm:pb-14">
           <div className="container">
@@ -380,20 +370,29 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 10. Hire a Professional */}
+      {/* 8. Hire a Professional */}
       <section id="hire-professional" className="border-t border-line bg-canvas py-10 sm:py-14">
         <div className="container">
-          <div className="mb-8">
-            <p className="type-eyebrow no-rule">{hi ? "सेवाएँ" : "Services"}</p>
-            <h2 className="type-h2 mt-2 text-ink">
-              {hi ? "कारीगर / मिस्त्री की सेवा लें" : "Hire a Professional"}
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm text-ink-soft">
-              {hi
-                ? "अनुभवी कारीगरों से संपर्क करें। पहले WhatsApp या फ़ॉर्म से पूछताछ करें।"
-                : "Connect with skilled professionals. Enquire via WhatsApp or the contact form first."}
-            </p>
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="type-eyebrow no-rule">{hi ? "सेवाएँ" : "Services"}</p>
+              <h2 className="type-h2 mt-2 text-ink">
+                {hi ? "कारीगर / मिस्त्री की सेवा लें" : "Hire a Professional"}
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft">
+                {hi
+                  ? "अनुभवी कारीगरों से सीधे जुड़ें। काम का विवरण भेजें और WhatsApp पर दाम व उपलब्धता पूछें।"
+                  : "Connect with skilled professionals. Share your scope and confirm rates and availability on WhatsApp."}
+              </p>
+            </div>
+            <Link
+              href="/services"
+              className="inline-flex min-h-8 items-center text-sm font-bold text-link hover:text-link-hover hover:underline"
+            >
+              {hi ? "सभी सेवाएँ देखें" : "Explore all services"} →
+            </Link>
           </div>
+
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {SERVICES.map((service) => {
               const Icon = service.icon;
@@ -402,14 +401,17 @@ export default async function HomePage() {
                 : `Hello ${businessName}, I need a ${service.en}.`;
               const url = buildWhatsAppUrl(whatsappNumber, message);
               return (
-                <div key={service.en} className="rounded-xl border border-line bg-surface p-4 shadow-sm">
-                  <span className="grid h-12 w-12 place-items-center rounded-lg bg-sand text-primary-deep">
+                <article
+                  key={service.en}
+                  className="surface group flex flex-col p-5 transition-colors hover:border-primary/40 hover:shadow-[var(--shadow-card)]"
+                >
+                  <span className="grid h-12 w-12 place-items-center rounded-lg bg-primary-soft text-primary-deep transition-colors group-hover:bg-primary group-hover:text-white">
                     <Icon className="h-6 w-6" aria-hidden="true" />
                   </span>
-                  <h3 className="mt-3 text-base font-bold text-ink">
+                  <h3 className="mt-4 text-base font-bold text-ink">
                     {hi ? service.hi : service.en}
                   </h3>
-                  <p className="mt-1 text-xs text-ink-soft">
+                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">
                     {hi ? service.descHi : service.descEn}
                   </p>
                   {url ? (
@@ -417,26 +419,196 @@ export default async function HomePage() {
                       href={url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-success px-3 text-xs font-bold text-charcoal transition-colors hover:bg-success-text hover:text-white"
+                      className="btn btn-whatsapp btn-sm mt-4 w-full"
                     >
-                      {hi ? "पूछताछ करें" : "Enquire"}
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      {hi ? "WhatsApp पर पूछें" : "Ask on WhatsApp"}
                     </a>
                   ) : (
-                    <Link
-                      href="/contact"
-                      className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-primary px-3 text-xs font-bold text-primary-deep transition-colors hover:bg-primary hover:text-white"
-                    >
-                      {hi ? "संपर्क करें" : "Contact"}
+                    <Link href="/contact" className="btn btn-secondary btn-sm mt-4 w-full">
+                      {hi ? "संपर्क करें" : "Contact us"}
                     </Link>
                   )}
-                </div>
+                </article>
               );
             })}
+          </div>
+
+          <div className="surface mt-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-ink">
+                {hi ? "पूरा प्रोजेक्ट या साइट विज़िट चाहिए?" : "Planning a full project or site visit?"}
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+                {hi
+                  ? "स्कोप और फ़ोटो भेजें — हमारी टीम आइटम-वार कोटेशन तैयार करेगी।"
+                  : "Send your scope and photos — our team will prepare an itemized quotation."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/quote" className="btn btn-primary btn-sm">
+                {hi ? "कोटेशन माँगें" : "Request a quotation"}
+              </Link>
+              <Link href="/contact" className="btn btn-secondary btn-sm">
+                {hi ? "बात करें" : "Talk to us"}
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 11. Video loop */}
+      {/* 9. Construction & interior services */}
+      {services.length > 0 ? (
+        <section className="border-t border-line bg-surface py-10 sm:py-14">
+          <div className="container">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="type-eyebrow no-rule">
+                  {hi ? "निर्माण और इंटीरियर सेवाएँ" : "Construction & interior services"}
+                </p>
+                <h2 className="type-h2 mt-2 text-ink">
+                  {hi ? "टॉप होम सर्विसेज व पैकेज" : "Popular home services"}
+                </h2>
+              </div>
+              <Link
+                href="/services"
+                className="inline-flex min-h-8 items-center text-sm font-bold text-link hover:text-link-hover hover:underline"
+              >
+                {hi ? "सभी सेवाएँ देखें" : "Explore all services"} →
+              </Link>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {services.slice(0, 4).map((service) => (
+                <Link
+                  key={service._id}
+                  href={`/services/${encodeURIComponent(service.slug)}`}
+                  className="surface group flex flex-col justify-between p-5 transition-colors hover:border-primary/40 hover:shadow-[var(--shadow-card)]"
+                >
+                  <div>
+                    <p className="badge badge-primary">
+                      {service.category?.name || (hi ? "सेवा" : "Service")}
+                    </p>
+                    <h3 className="mt-3 font-display text-base font-medium leading-snug text-ink transition-colors group-hover:text-primary-deep">
+                      {service.name}
+                    </h3>
+                    <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-ink-soft">
+                      {service.shortDescription}
+                    </p>
+                  </div>
+                  <p className="mt-4 inline-flex items-center gap-1 border-t border-line pt-3 text-xs font-bold text-link">
+                    {service.pricingMode === "fixed"
+                      ? hi
+                        ? "निश्चित शुरुआती दर"
+                        : "Fixed starting rate"
+                      : hi
+                        ? "कोटेशन आधारित"
+                        : "Request quotation"}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* 10. How the platform works */}
+      <section className="border-t border-line bg-canvas py-10 sm:py-14">
+        <div className="container">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="type-eyebrow no-rule">{hi ? "प्रक्रिया" : "How it works"}</p>
+              <h2 className="type-h2 mt-2 text-ink">
+                {hi ? "पूछताछ से पूरा घर बनने तक" : "From enquiry to completion in 4 steps"}
+              </h2>
+            </div>
+            <Link
+              href="/how-it-works"
+              className="inline-flex min-h-8 items-center text-sm font-bold text-link hover:text-link-hover hover:underline"
+            >
+              {hi ? "विस्तार से जानें" : "Full workflow"} →
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { step: "01", title: hi ? "पूछताछ भेजें" : "Submit Enquiry", desc: hi ? "प्रोजेक्ट विवरण और फ़ोटो अपलोड करें।" : "Share project scope, area, and floor plans." },
+              { step: "02", title: hi ? "कोटेशन पाएँ" : "Review Quotation", desc: hi ? "GST व आइटम-वार कोटेशन ऑनलाइन देखें।" : "Inspect itemized pricing, GST, and milestones." },
+              { step: "03", title: hi ? "स्वीकृत और भुगतान" : "Approve & Pay", desc: hi ? "स्वीकृत कोटेशन पर UPI से भुगतान करें।" : "Approve online and pay milestones via UPI." },
+              { step: "04", title: hi ? "प्रगति ट्रैक करें" : "Track Execution", desc: hi ? "डैशबोर्ड पर स्टेज व रसीद देखें।" : "Track project status and download receipts." },
+            ].map((item) => (
+              <div key={item.step} className="rounded-xl border border-line bg-white p-5 shadow-sm">
+                <p className="font-mono text-xs font-bold text-primary-deep">STEP {item.step}</p>
+                <h3 className="mt-2 text-base font-bold text-ink">{item.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 11. Project showcases & testimonials */}
+      {(showcases.length > 0 || testimonials.length > 0) ? (
+        <section className="border-t border-line bg-surface py-10 sm:py-14">
+          <div className="container">
+            {showcases.length > 0 ? (
+              <div className="mb-10">
+                <p className="type-eyebrow no-rule">{hi ? "प्रोजेक्ट शोकेस" : "Project showcases"}</p>
+                <h2 className="type-h2 mt-2 text-ink">
+                  {hi ? "हमारे हाल के प्रोजेक्ट्स" : "Delivered projects across India"}
+                </h2>
+                <div className="mt-6 grid gap-4 md:grid-cols-3">
+                  {showcases.slice(0, 3).map((item) => (
+                    <article key={item._id} className="rounded-xl border border-line bg-canvas p-5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-primary-deep">
+                        {item.categoryLabel || "Project"}
+                        {item.location ? ` · ${item.location}` : ""}
+                      </p>
+                      <h3 className="mt-2 text-base font-bold text-ink">{item.title}</h3>
+                      {item.summary ? (
+                        <p className="mt-2 text-xs leading-relaxed text-ink-soft">{item.summary}</p>
+                      ) : null}
+                      {(item.area || item.duration) ? (
+                        <p className="mt-3 text-[11px] font-semibold text-ink">
+                          {[item.area, item.duration].filter(Boolean).join(" · ")}
+                        </p>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {testimonials.length > 0 ? (
+              <div>
+                <p className="type-eyebrow no-rule">{hi ? "ग्राहक अनुभव" : "Testimonials"}</p>
+                <h2 className="type-h2 mt-2 text-ink">
+                  {hi ? "ग्राहकों की राय" : "What homeowners say"}
+                </h2>
+                <div className="mt-6 grid gap-4 md:grid-cols-3">
+                  {testimonials.slice(0, 3).map((item) => (
+                    <blockquote
+                      key={item._id}
+                      className="rounded-xl border border-line bg-white p-5 shadow-sm"
+                    >
+                      <p className="text-sm leading-relaxed text-ink-soft">
+                        &ldquo;{item.quote}&rdquo;
+                      </p>
+                      <footer className="mt-4 border-t border-line pt-3">
+                        <p className="text-sm font-bold text-ink">{item.customerName}</p>
+                        <p className="text-xs text-ink-soft">
+                          {[item.projectType, item.city].filter(Boolean).join(" · ")}
+                        </p>
+                      </footer>
+                    </blockquote>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {/* 12. Video loop */}
       <section className="py-10 sm:py-14">
         <div className="container">
           <div className="mb-6">
@@ -456,7 +628,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 12. Equipment rental */}
+      {/* 13. Equipment rental */}
       <section className="pb-10 sm:pb-14">
         <div className="container">
           <div className="grid overflow-hidden rounded-2xl bg-charcoal text-white sm:grid-cols-[1fr_auto]">
@@ -503,7 +675,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 13. Product enquiry */}
+      {/* 14. Product enquiry */}
       <section className="border-t border-line bg-surface py-10 sm:py-14">
         <div className="container">
           <div className="mb-6">
@@ -525,7 +697,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 14. Customer care — dark premium panel */}
+      {/* 15. Customer care — dark premium panel */}
       <section id="customer-care" className="py-10 sm:py-14">
         <div className="container">
           <div className="rounded-2xl border border-white/10 bg-charcoal p-6 text-white sm:p-8">

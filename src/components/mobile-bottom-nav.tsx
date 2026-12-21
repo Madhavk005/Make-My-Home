@@ -48,25 +48,29 @@ export function MobileBottomNav() {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-[3.65rem] flex-col items-center justify-center gap-1 px-1 pb-1 pt-2 text-[11px] font-bold tracking-wide transition-colors ${
+                className={`relative flex h-[3.75rem] flex-col items-center justify-center gap-1 px-1 pb-1 pt-2 text-[11px] font-bold tracking-wide transition-colors ${
                   active ? "text-primary-deep" : "text-ink-soft"
                 }`}
               >
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-x-5 top-0 h-0.5 transition-colors ${
+                  className={`absolute inset-x-6 top-0 h-0.5 rounded-full transition-colors ${
                     active ? "bg-accent" : "bg-transparent"
                   }`}
                 />
-                <span className="relative">
+                <span
+                  className={`relative grid h-7 w-11 place-items-center rounded-full transition-colors ${
+                    active ? "bg-primary-soft" : "bg-transparent"
+                  }`}
+                >
                   <Icon className="h-5 w-5" aria-hidden="true" strokeWidth={active ? 2.2 : 1.7} />
                   {showCount ? (
-                    <span className="absolute -right-2.5 -top-2 inline-flex min-w-4 items-center justify-center rounded-full bg-accent px-1 py-0.5 text-[11px] font-bold leading-none text-charcoal">
+                    <span className="absolute -right-1 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-accent px-1 py-0.5 text-[11px] font-bold leading-none text-charcoal">
                       {totalQuantity > 99 ? "99+" : totalQuantity}
                     </span>
                   ) : null}
                 </span>
-                <span>{t(item.key)}</span>
+                <span className="max-w-full truncate">{t(item.key)}</span>
               </Link>
             </li>
           );

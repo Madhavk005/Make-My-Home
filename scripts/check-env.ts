@@ -1,4 +1,6 @@
 import { config as loadDotenv } from "dotenv";
+import path from "node:path";
+import { validateDirectUpiConfig } from "../src/lib/direct-upi-core";
 
 loadDotenv({ path: [".env.local", ".env"] });
 
@@ -41,6 +43,12 @@ if (production) {
     errors.push("BETTER_AUTH_SECRET must contain at least 32 characters.");
   }
 
+  if ((process.env.FINANCIAL_ENCRYPTION_KEY?.trim().length ?? 0) < 32) {
+    errors.push(
+      "FINANCIAL_ENCRYPTION_KEY must contain at least 32 characters. It encrypts bank account numbers at rest and must never be exposed to the browser.",
+    );
+  }
+
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (databaseUrl) {
     try {
@@ -56,11 +64,33 @@ if (production) {
     }
   }
 
-  if (process.env.ALLOW_PUBLIC_SIGNUP === "true") {
-    errors.push("Public sign-up must remain disabled for production.");
+  if (!process.env.RESEND_API_KEY?.trim()) {
+    errors.push("RESEND_API_KEY is required for password reset and email verification.");
+  }
+  if (!process.env.EMAIL_FROM?.trim()) {
+    errors.push("EMAIL_FROM must be a verified sender address for account email.");
+  }
+  if (
+    process.env.ALLOW_PUBLIC_SIGNUP === "true" &&
+    (!process.env.RESEND_API_KEY?.trim() || !process.env.EMAIL_FROM?.trim())
+  ) {
+    errors.push("Public sign-up requires configured email verification delivery.");
   }
   if (process.env.ALLOW_DEMO_DATA === "true") {
     errors.push("Demo data cannot be enabled in production.");
+  }
+  if (process.env.VERCEL === "1" || process.env.VERCEL_ENV) {
+    errors.push("Local attachment storage requires a persistent-disk host; Vercel serverless storage is ephemeral.");
+  }
+  const uploadDir = process.env.MMH_UPLOAD_DIR?.trim();
+  if (!uploadDir || !path.isAbsolute(uploadDir)) {
+    errors.push("Set MMH_UPLOAD_DIR to an absolute path on a persistent disk in production.");
+  } else {
+    const publicDir = path.resolve(process.cwd(), "public");
+    const relative = path.relative(publicDir, path.resolve(uploadDir));
+    if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) {
+      errors.push("MMH_UPLOAD_DIR must be outside the public directory.");
+    }
   }
   if (!process.env.SANITY_REVALIDATE_SECRET?.trim()) {
     warnings.push(
@@ -72,40 +102,30 @@ if (production) {
 const paymentsEnabled =
   (process.env.PAYMENTS_ENABLED ?? "true").trim().toLowerCase() !== "false";
 
-if (paymentsEnabled) {
-  const youpiRequired = [
-    ["YOUPI_MERCHANT_ID", process.env.YOUPI_MERCHANT_ID],
-    ["YOUPI_MERCHANT_API_KEY", process.env.YOUPI_MERCHANT_API_KEY],
-    ["YOUPI_WEBHOOK_SECRET", process.env.YOUPI_WEBHOOK_SECRET],
-  ] as const;
+// Direct SBI UPI Intent merchant identifiers. These are public identifiers
+// (never bank credentials or secrets), read and validated server-side. When
+// either variable is present, both must form a valid VPA / controlled payee
+// name or the direct UPI checkout stays unavailable.
+const directUpiConfig = validateDirectUpiConfig({
+  vpa: process.env.NEXT_PUBLIC_UPI_VPA,
+  payeeName: process.env.NEXT_PUBLIC_UPI_PAYEE_NAME,
+});
+const directUpiRequested = Boolean(
+  process.env.NEXT_PUBLIC_UPI_VPA?.trim() ||
+    process.env.NEXT_PUBLIC_UPI_PAYEE_NAME?.trim(),
+);
+if (directUpiRequested && !directUpiConfig.ok) {
+  errors.push(
+    `Direct SBI UPI configuration is invalid (${directUpiConfig.code}): ${directUpiConfig.error}`,
+  );
+} else if (!directUpiRequested && paymentsEnabled) {
+  const message =
+    "NEXT_PUBLIC_UPI_VPA and NEXT_PUBLIC_UPI_PAYEE_NAME are not set. Direct SBI UPI checkout stays hidden.";
+  if (production) errors.push(message);
+  else warnings.push(message);
+}
 
-  for (const [name, value] of youpiRequired) {
-    if (!value?.trim()) {
-      const message = `${name} is required while PAYMENTS_ENABLED is true. Set PAYMENTS_ENABLED=false to hide the online checkout.`;
-      if (production) errors.push(message);
-      else warnings.push(message);
-    }
-  }
-
-  const youpiUrl = process.env.YOUPI_API_URL?.trim() || "http://localhost:7000";
-  try {
-    const parsed = new URL(youpiUrl);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      errors.push("YOUPI_API_URL must be an HTTP or HTTPS URL.");
-    }
-    if (production && parsed.protocol !== "https:") {
-      errors.push("Production YOUPI_API_URL must use HTTPS.");
-    }
-  } catch {
-    errors.push("YOUPI_API_URL must be a valid absolute URL.");
-  }
-
-  if (production && !process.env.NEXT_PUBLIC_SITE_URL?.trim() && !process.env.VERCEL_URL?.trim()) {
-    errors.push(
-      "The payment return URL needs a public site origin: set NEXT_PUBLIC_SITE_URL.",
-    );
-  }
-} else {
+if (!paymentsEnabled) {
   warnings.push(
     "PAYMENTS_ENABLED is false. Approved quotations cannot be paid online.",
   );

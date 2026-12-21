@@ -1120,11 +1120,315 @@ export const siteSettings = defineType({
   },
 });
 
+export const service = defineType({
+  name: "service",
+  title: "Service",
+  type: "document",
+  fields: [
+    defineField({
+      name: "name",
+      title: "Service name",
+      type: "string",
+      validation: (Rule) => Rule.required().min(2).max(140),
+    }),
+    defineField({
+      name: "slug",
+      title: "Slug",
+      type: "slug",
+      options: { source: "name", maxLength: 96 },
+      validation: (Rule) =>
+        Rule.required().custom((value, context) =>
+          uniqueSlug(value?.current, context as never, "service"),
+        ),
+    }),
+    defineField({
+      name: "category",
+      title: "Category",
+      type: "reference",
+      to: [{ type: "category" }],
+      description: "Primary or secondary service category (e.g. Construction, Interior Design).",
+    }),
+    defineField({
+      name: "subcategoryLabel",
+      title: "Subcategory label",
+      type: "string",
+      description: "Optional display label such as Complete Home Construction or Kitchen Interiors.",
+    }),
+    defineField({
+      name: "shortDescription",
+      title: "Short description",
+      type: "text",
+      rows: 3,
+      validation: (Rule) => Rule.required().max(320),
+    }),
+    defineField({
+      name: "description",
+      title: "Detailed description",
+      type: "blockContent",
+    }),
+    defineField({
+      name: "images",
+      title: "Service images",
+      type: "array",
+      of: [
+        {
+          type: "image",
+          options: { hotspot: true },
+          fields: [
+            defineField({
+              name: "alt",
+              title: "Alt text",
+              type: "string",
+            }),
+          ],
+        },
+      ],
+    }),
+    defineField({
+      name: "features",
+      title: "Service features & deliverables",
+      type: "array",
+      of: [{ type: "string" }],
+    }),
+    defineField({
+      name: "estimatedDuration",
+      title: "Estimated delivery duration",
+      type: "string",
+      description: "e.g. 4–8 weeks, 6–10 months, 7–14 days",
+    }),
+    defineField({
+      name: "pricingMode",
+      title: "Pricing configuration",
+      type: "string",
+      initialValue: "quotation",
+      options: {
+        list: [
+          { title: "Quotation-based", value: "quotation" },
+          { title: "Fixed starting price", value: "fixed" },
+        ],
+        layout: "radio",
+      },
+    }),
+    defineField({
+      name: "basePrice",
+      title: "Base / indicative price (INR)",
+      type: "number",
+      validation: (Rule) => Rule.min(0),
+    }),
+    defineField({
+      name: "priceUnit",
+      title: "Pricing unit",
+      type: "string",
+      description: "e.g. sq.ft., project, room, point",
+    }),
+    defineField({
+      name: "availability",
+      title: "Availability status",
+      type: "string",
+      initialValue: "available",
+      options: {
+        list: [
+          { title: "Available", value: "available" },
+          { title: "On request", value: "on_request" },
+          { title: "Temporarily unavailable", value: "unavailable" },
+        ],
+      },
+    }),
+    defineField({
+      name: "relatedServices",
+      title: "Related services",
+      type: "array",
+      of: [{ type: "reference", to: [{ type: "service" }] }],
+    }),
+    defineField({
+      name: "featured",
+      title: "Featured on homepage",
+      type: "boolean",
+      initialValue: false,
+    }),
+    defineField({
+      name: "order",
+      title: "Display order",
+      type: "number",
+      initialValue: 100,
+    }),
+    defineField({
+      name: "seoTitle",
+      title: "SEO title",
+      type: "string",
+      validation: (Rule) => Rule.max(70),
+    }),
+    defineField({
+      name: "seoDescription",
+      title: "SEO description",
+      type: "text",
+      rows: 2,
+      validation: (Rule) => Rule.max(160),
+    }),
+    defineField({
+      name: "isDemo",
+      title: "Demo content",
+      type: "boolean",
+      initialValue: false,
+    }),
+  ],
+  preview: {
+    select: { title: "name", subtitle: "pricingMode", media: "images.0" },
+    prepare: ({ title, subtitle, media }) => ({
+      title,
+      subtitle: subtitle === "fixed" ? "Fixed pricing" : "Quotation-based",
+      media,
+    }),
+  },
+});
+
+export const faq = defineType({
+  name: "faq",
+  title: "FAQ",
+  type: "document",
+  fields: [
+    defineField({
+      name: "question",
+      title: "Question",
+      type: "string",
+      validation: (Rule) => Rule.required().max(240),
+    }),
+    defineField({
+      name: "answer",
+      title: "Answer",
+      type: "text",
+      rows: 4,
+      validation: (Rule) => Rule.required().max(2000),
+    }),
+    defineField({
+      name: "category",
+      title: "Topic",
+      type: "string",
+      initialValue: "general",
+      options: {
+        list: [
+          { title: "General", value: "general" },
+          { title: "Quotations & Pricing", value: "quotations" },
+          { title: "Payments & Milestones", value: "payments" },
+          { title: "Construction & Execution", value: "execution" },
+        ],
+      },
+    }),
+    defineField({
+      name: "order",
+      title: "Display order",
+      type: "number",
+      initialValue: 100,
+    }),
+  ],
+});
+
+export const testimonial = defineType({
+  name: "testimonial",
+  title: "Testimonial",
+  type: "document",
+  fields: [
+    defineField({
+      name: "customerName",
+      title: "Customer name",
+      type: "string",
+      validation: (Rule) => Rule.required().max(120),
+    }),
+    defineField({
+      name: "city",
+      title: "City / Location",
+      type: "string",
+    }),
+    defineField({
+      name: "projectType",
+      title: "Project / Service",
+      type: "string",
+    }),
+    defineField({
+      name: "quote",
+      title: "Testimonial",
+      type: "text",
+      rows: 4,
+      validation: (Rule) => Rule.required().max(600),
+    }),
+    defineField({
+      name: "rating",
+      title: "Rating (1–5)",
+      type: "number",
+      initialValue: 5,
+      validation: (Rule) => Rule.min(1).max(5),
+    }),
+    defineField({
+      name: "order",
+      title: "Display order",
+      type: "number",
+      initialValue: 100,
+    }),
+  ],
+});
+
+export const projectShowcase = defineType({
+  name: "projectShowcase",
+  title: "Project Showcase",
+  type: "document",
+  fields: [
+    defineField({
+      name: "title",
+      title: "Project title",
+      type: "string",
+      validation: (Rule) => Rule.required().max(140),
+    }),
+    defineField({
+      name: "location",
+      title: "Location",
+      type: "string",
+    }),
+    defineField({
+      name: "categoryLabel",
+      title: "Category / Scope",
+      type: "string",
+    }),
+    defineField({
+      name: "area",
+      title: "Area",
+      type: "string",
+    }),
+    defineField({
+      name: "duration",
+      title: "Duration",
+      type: "string",
+    }),
+    defineField({
+      name: "summary",
+      title: "Summary",
+      type: "text",
+      rows: 3,
+    }),
+    defineField({
+      name: "image",
+      title: "Image",
+      type: "image",
+      options: { hotspot: true },
+      fields: [defineField({ name: "alt", title: "Alt text", type: "string" })],
+    }),
+    defineField({
+      name: "order",
+      title: "Display order",
+      type: "number",
+      initialValue: 100,
+    }),
+  ],
+});
+
 export const schemaTypes = [
   siteSettings,
   category,
   brand,
   product,
+  service,
+  faq,
+  testimonial,
+  projectShowcase,
   specification,
   variantAttribute,
   productVariant,

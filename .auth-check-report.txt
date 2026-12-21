@@ -1,0 +1,94 @@
+Target: host=localhost port=5432 db=mmh_local_dev
+
+### 1. Identity
+database_name | current_schema | search_path    
+--------------+----------------+----------------
+mmh_local_dev | public         | "$user", public
+
+### 2. schema_migrations present?
+public_schema_migrations_exists | any_search_path_schema_migrations_exists
+--------------------------------+-----------------------------------------
+true                            | true                                    
+
+### 3. Auth tables and schemas
+table_schema | table_name  
+-------------+-------------
+public       | account     
+public       | session     
+public       | user        
+public       | verification
+
+### 4. Migration history
+filename                            | applied_at                                             
+------------------------------------+--------------------------------------------------------
+001_create_enquiries.sql            | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+002_create_auth_tables.sql          | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+003_create_audit_logs.sql           | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+004_add_enquiry_admin_notes.sql     | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+005_add_quote_checkout.sql          | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+006_add_crm_operations.sql          | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+007_add_quote_payments.sql          | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+008_add_payment_schedules.sql       | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+009_gate_payment_schedules.sql      | Sun Dec 13 2026 17:06:04 GMT+0530 (India Standard Time)
+010_rbac_and_user_links.sql         | Tue Dec 15 2026 11:26:51 GMT+0530 (India Standard Time)
+011_services_and_enquiry_fields.sql | Tue Dec 15 2026 11:26:51 GMT+0530 (India Standard Time)
+012_quotations_invoices_refunds.sql | Tue Dec 15 2026 11:26:51 GMT+0530 (India Standard Time)
+013_projects_and_notifications.sql  | Tue Dec 15 2026 11:26:51 GMT+0530 (India Standard Time)
+014_enable_self_service_signup.sql  | Tue Dec 15 2026 23:18:09 GMT+0530 (India Standard Time)
+015_financial_integrity.sql         | Wed Dec 16 2026 10:42:23 GMT+0530 (India Standard Time)
+016_admin_os.sql                    | Thu Dec 17 2026 10:56:17 GMT+0530 (India Standard Time)
+017_bank_accounts_settlements.sql   | Fri Dec 18 2026 23:22:39 GMT+0530 (India Standard Time)
+018_financial_hardening.sql         | Sun Dec 20 2026 12:35:01 GMT+0530 (India Standard Time)
+
+### 5. Migration 002 recorded
+auth_migration_recorded
+-----------------------
+true                   
+
+### 6. Columns of auth tables
+table_schema | table_name   | column_name           | data_type               
+-------------+--------------+-----------------------+-------------------------
+public       | account      | id                    | text                    
+public       | account      | accountId             | text                    
+public       | account      | providerId            | text                    
+public       | account      | userId                | text                    
+public       | account      | accessToken           | text                    
+public       | account      | refreshToken          | text                    
+public       | account      | idToken               | text                    
+public       | account      | accessTokenExpiresAt  | timestamp with time zone
+public       | account      | refreshTokenExpiresAt | timestamp with time zone
+public       | account      | scope                 | text                    
+public       | account      | password              | text                    
+public       | account      | createdAt             | timestamp with time zone
+public       | account      | updatedAt             | timestamp with time zone
+public       | session      | id                    | text                    
+public       | session      | expiresAt             | timestamp with time zone
+public       | session      | token                 | text                    
+public       | session      | createdAt             | timestamp with time zone
+public       | session      | updatedAt             | timestamp with time zone
+public       | session      | ipAddress             | text                    
+public       | session      | userAgent             | text                    
+public       | session      | userId                | text                    
+public       | user         | id                    | text                    
+public       | user         | name                  | text                    
+public       | user         | email                 | text                    
+public       | user         | emailVerified         | boolean                 
+public       | user         | image                 | text                    
+public       | user         | createdAt             | timestamp with time zone
+public       | user         | updatedAt             | timestamp with time zone
+public       | verification | id                    | text                    
+public       | verification | identifier            | text                    
+public       | verification | value                 | text                    
+public       | verification | expiresAt             | timestamp with time zone
+public       | verification | createdAt             | timestamp with time zone
+public       | verification | updatedAt             | timestamp with time zone
+
+### Verdict inputs
+tables_found: 4
+has_migrations_table: [{"public_schema_migrations_exists":true,"any_search_path_schema_migrations_exists":true}]
+migrations_applied: 18, latest: 018_financial_hardening.sql
+002_recorded: {"auth_migration_recorded":true}
+account: 13 columns -> id, accountId, providerId, userId, accessToken, refreshToken, idToken, accessTokenExpiresAt, refreshTokenExpiresAt, scope, password, createdAt, updatedAt
+session: 8 columns -> id, expiresAt, token, createdAt, updatedAt, ipAddress, userAgent, userId
+user: 7 columns -> id, name, email, emailVerified, image, createdAt, updatedAt
+verification: 6 columns -> id, identifier, value, expiresAt, createdAt, updatedAt

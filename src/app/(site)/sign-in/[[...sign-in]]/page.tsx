@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { AuthForm } from "@/components/auth-form";
+import { AuthShell } from "@/components/auth-shell";
 import { translate } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
+import { isPublicSignUpEnabled } from "@/lib/platform-settings";
+import { isEmailDeliveryConfigured } from "@/lib/email";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
@@ -11,10 +16,18 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function SignInPage() {
+export default async function SignInPage() {
+  const [allowPublicSignUp, emailDeliveryAvailable] = await Promise.all([
+    isPublicSignUpEnabled(),
+    Promise.resolve(isEmailDeliveryConfigured()),
+  ]);
   return (
-    <div className="flex justify-center px-4 py-12">
-      <AuthForm mode="sign-in" allowPublicSignUp />
-    </div>
+    <AuthShell>
+      <AuthForm
+        mode="sign-in"
+        allowPublicSignUp={allowPublicSignUp}
+        emailDeliveryAvailable={emailDeliveryAvailable}
+      />
+    </AuthShell>
   );
 }

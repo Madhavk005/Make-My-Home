@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useLiveRefresh } from "./live-refresh";
 import Link from "next/link";
 import {
   ArrowDown,
@@ -77,6 +78,8 @@ export function CategoryManager({ initialCategories }: { initialCategories: Cate
     const data = (await response.json()) as { categories?: Category[] };
     if (data.categories) setCategories(data.categories);
   }, []);
+
+  useLiveRefresh(refresh);
 
   const openCreate = (level: CategoryLevel, parentId: string | null) => {
     const siblings = categories.filter((category) => (category.parentId ?? null) === parentId);

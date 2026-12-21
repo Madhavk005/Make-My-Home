@@ -359,8 +359,14 @@ img, svg { display: block; }
 .input:focus {
   border-color: var(--color-link);
   outline: none;
-  box-shadow: 0 0 0 3px var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(217 35 50 / 0.16);
 }
+.input[aria-invalid="true"],
+.input[aria-invalid="true"]:focus {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px rgb(198 40 40 / 0.14);
+}
+.input:disabled { background: var(--color-canvas); color: var(--color-ink-soft); }
 
 .select {
   appearance: none;
@@ -535,7 +541,7 @@ img, svg { display: block; }
 /* Secondary desktop nav entries: hidden below lg where the row is tight.
    (Unlayered so it wins over the display set by .nav-link itself.) */
 .nav-link-extra { display: none; }
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .nav-link-extra { display: inline-flex; }
 }
 
@@ -546,7 +552,7 @@ img, svg { display: block; }
 /* Keep page content clear of the fixed mobile navigation. */
 @media (max-width: 1023px) {
   body {
-    padding-bottom: calc(3.65rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 }
 
