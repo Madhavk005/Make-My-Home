@@ -125,13 +125,11 @@ control.
 | `SANITY_API_WRITE_TOKEN` | Import scripts only | Server-side Editor token for `import:products --commit` and `seed:demo --commit`. The running website and Studio do not need it. |
 | `SANITY_REVALIDATE_SECRET` | Webhook | Shared secret for `/api/revalidate`; required for instant publishing updates. |
 | `NEXT_PUBLIC_GA_ID` | Optional | Google Analytics measurement ID. |
-| `PAYMENTS_ENABLED` | Production | Set `false` to hide the online checkout on approved quotations. |
-| `PAYMENT_PROVIDER` | Optional | Leave as `youpi`; `mock` is for local tests only and is refused in production. |
-| `YOUPI_API_URL` | When payments on | Public HTTPS origin of the YOUPI merchant API. Local default is `http://localhost:6100`. |
-| `YOUPI_MERCHANT_ID` | When payments on | Merchant UUID from the YOUPI merchant admin. |
-| `YOUPI_MERCHANT_API_KEY` | When payments on | Server-only merchant API key. Never expose it to the browser. |
-| `YOUPI_WEBHOOK_SECRET` | When payments on | Signing secret for `/api/webhooks/youpi`, separate from the API key. |
-| `YOUPI_METHOD` | Optional | Keep `MANUAL_UPI` so an admin verifies each UPI payment against the bank account. |
+| `PAYMENTS_ENABLED` | Production | Set `false` to hide the direct SBI UPI checkout on approved quotations. |
+| `NEXT_PUBLIC_UPI_VPA` | When payments on | Public merchant UPI ID (VPA) used to build the standard UPI Intent URI. Never put bank credentials in a `NEXT_PUBLIC_*` variable. |
+| `NEXT_PUBLIC_UPI_PAYEE_NAME` | When payments on | Controlled public payee name shown in the customer's UPI app. |
+| `FINANCIAL_ENCRYPTION_KEY` | Production | Server-only key for bank account encryption at rest. Never expose it to the browser. |
+| `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` | Production gate | Legacy-named activation gate retained for settlement-account safety. Keep `false` until independent verification and documented approval are complete. |
 
 The WhatsApp number is **not** an environment variable. It comes from Sanity
 Studio → Site settings, so there is one source of truth for the website. See

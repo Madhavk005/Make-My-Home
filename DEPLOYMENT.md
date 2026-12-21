@@ -34,8 +34,6 @@ everywhere an origin is configured:
 - `NEXT_PUBLIC_SITE_URL=https://makemyhome.shop`
 - `BETTER_AUTH_URL=https://makemyhome.shop`
 - Sanity CORS: `https://makemyhome.shop`
-- YOUPI `YOUPI_ALLOWED_ORIGINS` and `YOUPI_ALLOWED_RETURN_ORIGINS`: `https://makemyhome.shop`
-- YOUPI merchant webhook URL: `https://makemyhome.shop/api/webhooks/youpi`
 
 Point the DNS apex `makemyhome.shop` (and `www` if used) at the Next.js host, verify
 the TLS certificate, and keep the apex as the canonical origin. Redirect `www` to
@@ -45,7 +43,7 @@ the apex at the host or DNS level rather than serving both.
 
 Configure these values in the hosting provider. Do not commit secrets.
 
-- NEXT_PUBLIC_SITE_URL: `https://makemyhome.shop` — the public HTTPS origin used for canonical metadata, robots, sitemap and the YOUPI return URL.
+- NEXT_PUBLIC_SITE_URL: `https://makemyhome.shop` — the public HTTPS origin used for canonical metadata, robots and sitemap.
 - DATABASE_URL: hosted PostgreSQL connection string. For Vercel serverless on Supabase, use the Supavisor transaction pooler URL with SSL. The local database is not suitable for deployment.
 - DIRECT_URL: session-pooler URL (port 5432) used by Prisma CLI schema operations.
 - DATABASE_MIGRATION_URL: optional override for the custom SQL migration runner; otherwise it uses DIRECT_URL.
@@ -58,12 +56,10 @@ Configure these values in the hosting provider. Do not commit secrets.
 - NEXT_PUBLIC_SANITY_API_VERSION: API version used by this app.
 - SANITY_API_WRITE_TOKEN: optional server-side Editor token used only by CSV imports and the demo seed. The live website and Studio do not need it. Never prefix it with NEXT_PUBLIC_.
 - SANITY_REVALIDATE_SECRET: shared secret for the Sanity webhook. Without it, published changes still appear after the cache window, but not instantly.
-- PAYMENTS_ENABLED: true to offer online payment on approved quotations. Set false to hide the checkout and show the call/WhatsApp fallback.
-- YOUPI_API_URL: public HTTPS origin of the YOUPI checkout portal. `http://localhost:6100` is the local default and must not be used in production.
-- YOUPI_MERCHANT_ID: merchant UUID issued by the YOUPI merchant admin.
-- YOUPI_MERCHANT_API_KEY: server-only merchant API key. Never expose it to the browser or prefix it with NEXT_PUBLIC_.
-- YOUPI_WEBHOOK_SECRET: signing secret for `/api/webhooks/youpi`. Different from the merchant API key.
-- YOUPI_METHOD: `MANUAL_UPI`. The quote flow depends on the customer submitting a UPI reference that a shop admin verifies against the bank account.
+- PAYMENTS_ENABLED: true to offer direct SBI UPI payment on approved quotations. Set false to hide the checkout and show the call/WhatsApp fallback.
+- NEXT_PUBLIC_UPI_VPA and NEXT_PUBLIC_UPI_PAYEE_NAME: public merchant UPI ID (VPA) and controlled payee name after SBI merchant/VPA approval. Both are validated server-side; leave blank to hide direct UPI checkout. Never place bank credentials or secrets in NEXT_PUBLIC_* variables.
+- FINANCIAL_ENCRYPTION_KEY: server-only 32+ character key for encrypting bank account numbers at rest. Required in production.
+- YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED: keep `false` until the settlement account is independently verified and production activation is separately approved.
 - Do not set NEXT_PUBLIC_WHATSAPP_NUMBER. The verified business WhatsApp number is read from Sanity Site settings only.
 
 Run npm run env:check -- --production before release. Preview deployments use VERCEL_URL to generate their own origin when NEXT_PUBLIC_SITE_URL is not set. Do not point preview auth or canonical URLs at the production domain.
@@ -96,18 +92,19 @@ See [SANITY_CMS.md](./SANITY_CMS.md) for the complete CORS, token and webhook ch
 - Verify sign-in and sign-out on the production origin.
 - Test the WhatsApp link with the business number from a real phone.
 
-## Online payments (YOUPI-PG)
+## Online payments (direct SBI UPI)
 
-1. Deploy the gateway separately. YOUPI-PG is its own service; the Next.js app only calls its merchant API.
-2. In the YOUPI merchant admin, create the merchant, register the receiving UPI account, and copy the merchant UUID and API key.
-3. Set `YOUPI_API_URL` to the public HTTPS gateway origin, then set the merchant ID, API key and webhook secret in the hosting provider.
-4. Register `https://makemyhome.shop/api/webhooks/youpi` as the merchant webhook URL in YOUPI. YOUPI signs each delivery with `X-Gateway-Signature`; the route verifies the raw body before applying anything.
-5. Add `https://makemyhome.shop` to `YOUPI_ALLOWED_ORIGINS` and `YOUPI_ALLOWED_RETURN_ORIGINS` on the gateway. The return URL origin must match exactly; wildcards are not supported.
-6. Verify the flow end to end with a small real payment: approve a quotation, pay it, submit the UPI reference, then confirm the payment in /admin.
-7. Confirm a webhook retry does not double-count a payment. Deliveries are deduplicated on `X-Gateway-Delivery-Id`.
-8. If `MAIN_ADMIN_EMAIL` is set, only that account can confirm or reject payments. Otherwise any `ADMIN_EMAILS` member can.
+The obsolete YOUPI-PG gateway integration has been removed. Customers pay approved quotations by direct UPI Intent to the business UPI ID; there is no third-party gateway checkout or webhook.
 
-YOUPI never settles a manual-UPI session by itself. A quotation becomes `paid` only when an admin records the bank check in /admin, so the shop's bank statement remains the final authority.
+1. Obtain SBI merchant/VPA approval for the business receiving account. The SBI account and UPI VPA must match the account verified in **Admin → Finance → Bank accounts**.
+2. Set `NEXT_PUBLIC_UPI_VPA` and `NEXT_PUBLIC_UPI_PAYEE_NAME` in the hosting provider. Values are public identifiers, never private credentials.
+3. Keep `PAYMENTS_ENABLED=true` to offer checkout, or `false` to hide it.
+4. Verify the flow with a supervised small real payment after SBI approval: approve a quotation, open `/quote/<token>`, pay by UPI, submit the UPI reference (UTR), then verify the exact bank credit in **Admin → Payments → Direct SBI UPI verification queue**.
+5. Confirm the exact amount, INR currency, UTR, SBI bank transaction reference, transaction date and statement evidence. Only that verification marks the payment paid and issues the receipt.
+6. Train finance staff to reject/request clarification for mismatches and never mark a payment paid from a screenshot, UTR alone, or browser message.
+7. Keep `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED=false` until settlement-account activation is separately reviewed and approved.
+
+A quotation becomes `paid` only after an authorised finance operator records actual bank-credit evidence. The bank statement remains the final authority.
 
 ## Release checks
 

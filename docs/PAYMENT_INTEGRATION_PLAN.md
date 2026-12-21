@@ -1,5 +1,8 @@
 # Make My Home — Payment Integration Plan
 
+> **Historical document — 2026-12-21:** The YOUPI-PG gateway integration described here was removed on 2026-12-21. Direct SBI UPI with manual bank-credit verification is now the only online payment path. See [DIRECT_SBI_UPI_IMPLEMENTATION.md](./DIRECT_SBI_UPI_IMPLEMENTATION.md) and [BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md](./BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md) for current behavior. The `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` activation gate keeps its legacy name and remains in force.
+
+
 **Companion to:** `ARCHITECTURE_AUDIT.md`  
 **Goal:** evolve the existing manual-UPI quote checkout into a provider-independent construction-payment system without disturbing the live storefront.
 
@@ -322,3 +325,20 @@ Rollout: enable in staging first, verify with mock provider, then YOUPI sandbox,
 4. Security concerns reported.
 5. No production flag flipped without approval.
 6. No claim of production readiness based on tests alone.
+
+---
+
+## 10. Addendum: direct SBI UPI Intent path (2026-12-21)
+
+Direct SBI UPI Intent is now the only online collection path for approved quotation milestones. The YOUPI-PG gateway integration (checkout, webhook, provider adapter, `/api/quotes/[token]/pay` and legacy `/api/admin/payments/[id]/confirm`) has been removed:
+
+- **Provider:** `direct_upi`; **method:** `UPI_INTENT`; **currency:** INR only.
+- **Customer flow:** Pay Now → standard URI `upi://pay?pa=<VPA>&pn=<PAYEE>&am=<AMOUNT>&cu=INR&tr=<REFERENCE>&tn=<DESCRIPTION>` (amount/reference/description derived server-side) → Android generic UPI handoff or explicit iOS/desktop QR/copy-UPI-ID fallback → submit UTR/RRN → pending bank verification.
+- **Merchant config:** public `NEXT_PUBLIC_UPI_VPA` and `NEXT_PUBLIC_UPI_PAYEE_NAME` validated server-side; no gateway credentials or private secrets in the URI. Missing/invalid config hides direct UPI.
+- **No invented SBI/gateway APIs:** no automatic bank-credit or settlement API is assumed. An authorised operator (`payments:verify`) records exact bank-credit evidence (matched UTR, exact INR credited amount, SBI bank transaction reference, transaction date, statement/bank evidence) in the admin queue.
+- **Logical states** map onto existing `payments.status`: `PENDING`→`pending`, `PENDING_VERIFICATION`→`review`, `PAID`→`paid`, `FAILED`→`failed`, `CANCELLED`→`failed` + `cancelled_at`, `REFUND_PENDING`→`paid` + open refund, `REFUNDED`→`refunded`.
+- **Settlement:** migration `019_direct_sbi_upi.sql` adds `payments` direct-UPI columns and append-only `direct_upi_bank_credits` (exact amount/INR/unique payment-UTR-bank reference/immutable trigger). Verification is atomic/idempotent, reuses existing invoice/project/order settlement, and only the evidence-backed verification queue can mark a payment paid.
+- **Refunds:** existing evidence-backed refund workflow; no auto-completion.
+- **Activation:** `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` stays `false`; direct-UPI merchant/VPA approval with SBI is an external blocker.
+
+Full architecture, runbook, env setup, limitations and production checklist: `docs/DIRECT_SBI_UPI_IMPLEMENTATION.md`.

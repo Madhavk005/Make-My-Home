@@ -1,5 +1,8 @@
 # YOUPI Local Integration — Grounded Plan and Runbook
 
+> **Historical document — 2026-12-21:** The YOUPI-PG gateway integration described here was removed on 2026-12-21. Direct SBI UPI with manual bank-credit verification is now the only online payment path. See [DIRECT_SBI_UPI_IMPLEMENTATION.md](./DIRECT_SBI_UPI_IMPLEMENTATION.md) and [BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md](./BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md) for current behavior. The `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` activation gate keeps its legacy name and remains in force.
+
+
 **Branch:** `feature/youpi-local-payment-integration`
 **Scope:** local development and staging rehearsal. Real-money collection still requires the production checklist in `DEPLOYMENT.md` and a supervised first payment.
 **Companions:** `docs/PAYMENT_INTEGRATION_PLAN.md` (strategy), `docs/DATABASE_CHANGE_PLAN.md` (schema rationale), `youpi-pg/README.md` (gateway).
@@ -579,3 +582,18 @@ psql -d mmh_youpi_local -c \
      from payments p left join payment_schedules s on s.id = p.schedule_id
     order by p.created_at desc limit 5;"
 ```
+
+---
+
+## 12. Direct SBI UPI Intent path (replaced YOUPI-PG on 2026-12-21)
+
+The YOUPI-PG gateway integration described in this historical runbook has been removed. The quote checkout now offers **direct SBI UPI Intent** payments only and never calls YOUPI or any third-party gateway:
+
+- **Env:** `NEXT_PUBLIC_UPI_VPA` + `NEXT_PUBLIC_UPI_PAYEE_NAME` (public merchant identifiers; validated server-side; blank hides direct UPI). No gateway credentials, webhook secret or provider adapter are used.
+- **Routes/UI:** `POST /api/quotes/[token]/direct-upi`, `POST .../direct-upi/[paymentId]/utr`, `POST .../direct-upi/[paymentId]/cancel`; customer UI in `src/components/quote-payment.tsx` (Pay Now, Android generic UPI handoff, iOS/desktop fallback link, copy UPI ID, desktop QR fallback, UTR/RRN form, cancel/clarification). The legacy `/api/quotes/[token]/pay` and `/api/webhooks/youpi` routes were removed.
+- **Storage:** `payments.provider = 'direct_upi'`, `method = 'UPI_INTENT'`; URI stored in `checkout_url`, unique attempt reference in `provider_order_id`; merchant VPA/payee snapshot on `payments`. Migration `019_direct_sbi_upi.sql` also adds append-only `direct_upi_bank_credits`.
+- **Payment truth:** UTR submission moves the attempt to `review` only. An authorised admin (`payments:verify`) verifies exact amount/INR/UTR/SBI bank reference/transaction date/evidence in **Admin → Payments → Direct SBI UPI verification queue**. The legacy `/api/admin/payments/[id]/confirm` route and gateway confirmation helper were removed; only this evidence-backed queue can mark a payment paid.
+- **Generic settlement/reconciliation retained:** direct-UPI credits are recorded in `direct_upi_bank_credits` and are not fabricated settlement batches; generic settlement and reconciliation records remain available for finance reporting.
+- **Production activation:** `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` remains `false` and keeps its legacy name as the activation gate. Direct UPI awaits SBI merchant/VPA approval and real-bank supervised testing.
+
+See `docs/DIRECT_SBI_UPI_IMPLEMENTATION.md` for the full design, admin runbook, 17-scenario test map and SBI onboarding checklist.

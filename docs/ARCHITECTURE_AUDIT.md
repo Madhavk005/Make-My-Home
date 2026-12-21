@@ -1,5 +1,8 @@
 # Make My Home — Payment Architecture Audit
 
+> **Historical document — 2026-12-21:** The YOUPI-PG gateway integration described here was removed on 2026-12-21. Direct SBI UPI with manual bank-credit verification is now the only online payment path. See [DIRECT_SBI_UPI_IMPLEMENTATION.md](./DIRECT_SBI_UPI_IMPLEMENTATION.md) and [BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md](./BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md) for current behavior. The `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` activation gate keeps its legacy name and remains in force.
+
+
 **Date:** 24 November 2026  
 **Scope:** Existing Make My Home repository + local `youpi-pg` checkout  
 **Mode:** Read-only audit. No application code or production data was changed.

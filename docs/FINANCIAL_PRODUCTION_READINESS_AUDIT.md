@@ -1,5 +1,8 @@
 # Financial Production Readiness Audit — YOUPI-PG Bank Accounts, Settlements & Reconciliation
 
+> **Historical document — 2026-12-21:** The YOUPI-PG gateway integration described here was removed on 2026-12-21. Direct SBI UPI with manual bank-credit verification is now the only online payment path. See [DIRECT_SBI_UPI_IMPLEMENTATION.md](./DIRECT_SBI_UPI_IMPLEMENTATION.md) and [BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md](./BANK_ACCOUNTS_AND_SETTLEMENT_RECONCILIATION.md) for current behavior. The `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` activation gate keeps its legacy name and remains in force.
+
+
 **Audit date:** 2026-12-20  
 **Branch:** `feature/youpi-local-payment-integration`  
 **Base commit audited:** `f7af5c7` plus uncommitted migration 017/018 and finance work  
@@ -302,3 +305,18 @@ Activation must remain blocked (`YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED=fa
 ### Internal/staging testing with activation locked: **CONDITIONAL GO**
 
 Continue staging/UAT and operator training with `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED=false`, masked views, synthetic fixtures, and manual YOUPI/bank evidence practice. Re-run `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`, `npm run db:migrate`, and `scripts/check-env.ts` in the deployment pipeline, then submit a fresh activation review with evidence for each blocker above.
+
+---
+
+## 11. Addendum — Direct SBI UPI Intent implementation (2026-12-21)
+
+A direct-to-bank UPI Intent collection path was added for quotation milestones while preserving this audit's controls and activation gate:
+
+- **Migration `019_direct_sbi_upi.sql`** adds additive direct-UPI columns on `payments`, contract/unique indexes, and append-only `direct_upi_bank_credits` with exact-amount/INR checks, one credit per payment, globally unique UTR and SBI bank transaction reference, and an immutable-history trigger. No bank account/VPA is seeded; no production settlement activation is changed.
+- **Customer flow:** standard `upi://pay?pa=...&pn=...&am=...&cu=INR&tr=...&tn=...` URI built server-side from validated `NEXT_PUBLIC_UPI_VPA` / `NEXT_PUBLIC_UPI_PAYEE_NAME` and the persisted milestone amount; Pay Now handoff, Android generic UPI chooser handoff, iOS explicit link/QR/copy fallback, desktop QR/copy fallback, UTR/RRN submission, cancellation before UTR, clarification resubmission.
+- **Admin verification:** RBAC-gated (`payments:read` / `payments:verify`) queue/API/UI requires matched UTR, exact credited amount, SBI bank transaction reference, transaction date and statement/bank evidence. Verification is atomic, row-locked, idempotent on repeat, writes audit logs, reuses invoice/project/order settlement, and cannot be bypassed by the removed legacy confirm path (`/api/admin/payments/[id]/confirm` and the gateway confirmation helper were removed). One bank credit cannot settle multiple orders; UTR reuse is rejected across payment rows, audit history and credit ledger.
+- **Refunds:** existing `payment_refunds` workflow; `REFUND_PENDING` until independent operator records bank evidence, `REFUNDED` after full refund; direct-UPI evidence rows remain immutable.
+- **Status:** implemented and locally tested (unit + throwaway-schema DB integration + component render tests, all 17 required regression scenarios); **not live-tested with a real SBI merchant VPA/real money** and awaits SBI approval/onboarding. `YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED` remains `false`.
+- **Residual risks:** manual bank verification relies on operator accuracy (mitigated by RBAC/evidence/audit/immutable ledger); UPI `tn` may be truncated/hidden by some PSP statements; no partial payments; no automatic bank-credit API; process-local rate limiting remains open (M-8).
+
+Details and production/manual test checklist: `docs/DIRECT_SBI_UPI_IMPLEMENTATION.md`. Migration/test evidence should be appended to Section 1/6 after the final verification run.
