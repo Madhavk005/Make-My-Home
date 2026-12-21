@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, test, lint, audit, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mmh_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mmh_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mmh_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mmh_ci
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/mmh_ci
+      DATABASE_MIGRATION_URL: postgresql://postgres:postgres@127.0.0.1:5432/mmh_ci
+      NEXT_PUBLIC_SITE_URL: https://makemyhome.shop
+      BETTER_AUTH_URL: https://makemyhome.shop
+      BETTER_AUTH_SECRET: ci-placeholder-not-a-production-secret-value
+      ADMIN_EMAILS: ci-admin@example.com
+      MAIN_ADMIN_EMAIL: ci-admin@example.com
+      EMAIL_FROM: Make My Home <ci@example.com>
+      FINANCIAL_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      PAYMENTS_ENABLED: "false"
+      YOUPI_SETTLEMENT_ACCOUNT_ACTIVATION_APPROVED: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply database migrations
+        run: npm run db:migrate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Audit production dependency advisories
+        run: npm run security:check
+
+      - name: Build
+        run: npm run build
